@@ -166,7 +166,7 @@ function najczestsiKontrahenci(dzis = new Date(), ile = 5) {
 
 // --- Obsługa formularza ---
 
-const szybkiWpis = { sugestie: [], wybrana: 0, strzalkami: false, reczne: new Set(), przyklad: 0 };
+const szybkiWpis = { sugestie: [], wybrana: 0, strzalkami: false, reczne: new Set(), przyklad: 0, dodano: null };
 const POLA_WPISU = {
     kwota: 'tx-amount', kontrahent: 'tx-contractor-input', kategoria: 'tx-category',
     konto: 'tx-account', data: 'tx-date', docelowe: 'tx-dest-account',
@@ -316,6 +316,12 @@ function podsumujWpis() {
     const q = document.getElementById('tx-desc');
     if (!el) return;
     if (!q.value.trim() && !szybkiWpis.reczne.size) {
+        // Po dodaniu potwierdzenie stoi tu (na telefonie nad klawiaturą), aż zacznie się kolejny wpis.
+        if (szybkiWpis.dodano) {
+            el.className = 'text-sm text-slate-600 flex-1 min-w-[16rem]';
+            el.textContent = szybkiWpis.dodano;
+            return;
+        }
         const przyklad = przykladyWpisu()[szybkiWpis.przyklad % przykladyWpisu().length];
         el.className = 'text-sm text-slate-500 flex-1 min-w-[16rem]';
         el.textContent = przyklad ? `Przykład: „${przyklad}” → ${opisWpisu(rozlozWpis(przyklad))}` : '';
@@ -390,14 +396,13 @@ function rysujNajczestszych() {
         }));
 }
 
-// Po zapisie (11_transactions.js): czyste pole na kolejny wpis; data i konto wracają do
-// „dziś" i konta domyślnego, chyba że zaznaczono „Zachowaj" (decyzja T7).
+// Po zapisie (11_transactions.js): czyste pole na kolejny wpis, a data i konto zostają —
+// panel na telefonie zostaje otwarty na kolejny paragon. Wracają do „dziś" i konta
+// domyślnego dopiero przy zamknięciu panelu (zamknijPanelWpisu) albo odświeżeniu strony.
 function poZapisieSzybkiegoWpisu() {
-    const zachowaj = document.getElementById('tx-quick-sticky')?.checked;
-    // Panel na telefonie zamyka się po zapisie; z „Zachowaj" zostaje na kolejny paragon.
-    if (panelWpisuOtwarty() && !zachowaj) zamknijPanelWpisu();
-    szybkiWpis.zachowanaData = zachowaj ? pole('data').value : null;
-    szybkiWpis.zachowaneKonto = zachowaj ? Number(pole('konto').value) : null;
+    const dodano = document.getElementById('tx-quick-summary')?.textContent || '';
+    szybkiWpis.zachowanaData = pole('data').value;
+    szybkiWpis.zachowaneKonto = Number(pole('konto').value);
     szybkiWpis.reczne.clear();
     szybkiWpis.wybrana = 0;
     szybkiWpis.strzalkami = false;
@@ -413,6 +418,7 @@ function poZapisieSzybkiegoWpisu() {
     if (konto) pole('konto').value = konto;
     wypelnijPolaWpisu(rozlozWpis(''));
     rysujPodpowiedziWpisu(rozlozWpis(''));
+    szybkiWpis.dodano = dodano.startsWith('Zapisze: ') ? 'Dodano: ' + dodano.slice(9) : null;
     podsumujWpis();
     q.focus();
 }
@@ -422,7 +428,7 @@ function initSzybkiWpis() {
     const q = document.getElementById('tx-desc');
     if (!q) return;
 
-    q.addEventListener('input', () => { szybkiWpis.wybrana = 0; szybkiWpis.strzalkami = false; odswiezSzybkiWpis(); });
+    q.addEventListener('input', () => { szybkiWpis.dodano = null; szybkiWpis.wybrana = 0; szybkiWpis.strzalkami = false; odswiezSzybkiWpis(); });
     q.addEventListener('focus', () => rysujPodpowiedziWpisu(szybkiWpis.wpis || rozlozWpis(q.value)));
     q.addEventListener('blur', () => document.getElementById('tx-quick-sugg').classList.add('hidden'));
     q.addEventListener('keydown', e => {
@@ -501,7 +507,16 @@ function odswiezDaneSzybkiegoWpisu() {
 // Transakcje (bez drugiej kopii id). Tylko na urządzeniu dotykowym i nie na zakładce
 // Transakcje, gdzie formularz i tak stoi na górze.
 let otworzWpisPoZaladowaniu = false;  // skrót /login?dodaj=1 — panel po wczytaniu danych
-let miejsceFormularzaWpisu = null;
+// Elementy formularza przenoszone do panelu na czas jego otwarcia, każdy z zakładką w starym miejscu.
+let przeniesioneDoPanelu = [];
+
+function przeniesDoPanelu(el, cel) {
+    if (!el || !cel) return;
+    const miejsce = document.createComment('miejsce elementu panelu wpisu');
+    el.before(miejsce);
+    cel.append(el);
+    przeniesioneDoPanelu.push([el, miejsce]);
+}
 
 const panelWpisuOtwarty = () => !document.getElementById('tx-sheet')?.classList.contains('hidden');
 
@@ -516,9 +531,9 @@ function odswiezPrzyciskWpisu(zakladka) {
 function otworzPanelWpisu() {
     const karta = document.getElementById('tx-form-card');
     if (!karta || panelWpisuOtwarty()) return;
-    miejsceFormularzaWpisu = document.createComment('miejsce formularza transakcji');
-    karta.before(miejsceFormularzaWpisu);
-    document.getElementById('tx-sheet-body').append(karta);
+    przeniesDoPanelu(karta, document.getElementById('tx-sheet-body'));
+    przeniesDoPanelu(karta.querySelector('.info-tip'), document.getElementById('tx-sheet-tytul'));
+    przeniesDoPanelu(document.getElementById('tx-quick-summary'), document.getElementById('tx-sheet-gora'));
     document.getElementById('tx-sheet').classList.remove('hidden');
     document.getElementById('tx-sheet-tlo').classList.remove('hidden');
     document.getElementById('tx-desc').focus();
@@ -526,8 +541,16 @@ function otworzPanelWpisu() {
 
 function zamknijPanelWpisu() {
     if (!panelWpisuOtwarty()) return;
-    miejsceFormularzaWpisu.after(document.getElementById('tx-form-card'));
-    miejsceFormularzaWpisu.remove();
+    // Odwrotna kolejność: podsumowanie i „i" wracają do karty, zanim karta wróci do zakładki.
+    przeniesioneDoPanelu.reverse().forEach(([el, miejsce]) => { miejsce.after(el); miejsce.remove(); });
+    przeniesioneDoPanelu = [];
+    // Kolejne otwarcie startuje od dziś i konta domyślnego (data i konto trzymane od ostatniego dodania).
+    szybkiWpis.zachowanaData = null;
+    szybkiWpis.zachowaneKonto = null;
+    szybkiWpis.dodano = null;
+    szybkiWpis.reczne.delete('data');
+    szybkiWpis.reczne.delete('konto');
+    wypelnijPolaWpisu(rozlozWpis(document.getElementById('tx-desc').value));
     document.getElementById('tx-sheet').classList.add('hidden');
     document.getElementById('tx-sheet-tlo').classList.add('hidden');
     document.getElementById('tx-fab')?.focus();
@@ -548,6 +571,8 @@ function zadajOtwarciaWpisu() {
 }
 
 function initPanelWpisu() {
+    // Belka panelu: układ iOS domyślnie, na Androidzie ✕ i wypełnione „Dodaj" (style.css).
+    document.documentElement.classList.toggle('android', /Android/i.test(navigator.userAgent));
     document.getElementById('tx-fab')?.addEventListener('click', otworzPanelWpisu);
     document.getElementById('tx-sheet-tlo')?.addEventListener('click', zamknijPanelWpisu);
     document.getElementById('tx-sheet-zamknij')?.addEventListener('click', zamknijPanelWpisu);

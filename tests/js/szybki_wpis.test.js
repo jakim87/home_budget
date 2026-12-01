@@ -276,14 +276,60 @@ describe('panel szybkiego wpisu na telefonie', () => {
         expect(document.getElementById('tx-sheet').classList.contains('hidden')).toBe(true);
     });
 
-    it('po zapisie panel się zamyka, a z „Zachowaj" zostaje otwarty', () => {
+    it('po dodaniu panel zostaje otwarty, a data i konto zostają na kolejny wpis', () => {
         document.getElementById('tx-fab').click();
-        document.getElementById('tx-quick-sticky').checked = true;
+        document.getElementById('tx-date').value = '2026-10-15';
+        document.getElementById('tx-account').value = '3';
+        document.getElementById('tx-desc').value = 'Orlen 240';
         poZapisieSzybkiegoWpisu();
         expect(panelWpisuOtwarty()).toBe(true);
-        document.getElementById('tx-quick-sticky').checked = false;
+        expect(document.getElementById('tx-desc').value).toBe('');
+        expect(document.getElementById('tx-date').value).toBe('2026-10-15');
+        expect(document.getElementById('tx-account').value).toBe('3');
+    });
+
+    it('zamknięcie panelu przywraca dziś i konto główne', () => {
+        document.getElementById('tx-fab').click();
+        document.getElementById('tx-date').value = '2026-10-15';
+        document.getElementById('tx-account').value = '3';
         poZapisieSzybkiegoWpisu();
-        expect(panelWpisuOtwarty()).toBe(false);
+        document.getElementById('tx-sheet-zamknij').click();
+        document.getElementById('tx-fab').click();
+        expect(document.getElementById('tx-date').value).toBe(toLocalISODate(new Date()));
+        expect(document.getElementById('tx-account').value).toBe('1');
+    });
+
+    it('podsumowanie po dodaniu mówi, co dodano', () => {
+        document.getElementById('tx-fab').click();
+        const q = document.getElementById('tx-desc');
+        q.value = 'Biedronka 85,60';
+        q.dispatchEvent(new Event('input'));
+        poZapisieSzybkiegoWpisu();
+        podsumujWpis();  // odświeżenie danych po zapisie (fetchInitialData) nie zdejmuje potwierdzenia
+        expect(document.getElementById('tx-quick-summary').textContent).toMatch(/^Dodano: −85,60 PLN · Biedronka/);
+        q.value = 'Orlen';
+        q.dispatchEvent(new Event('input'));
+        expect(document.getElementById('tx-quick-summary').textContent).not.toMatch(/^Dodano/);
+    });
+
+    it('w panelu podsumowanie stoi pod belką z „Anuluj” i „Dodaj”, a po zamknięciu wraca do formularza', () => {
+        document.getElementById('tx-fab').click();
+        const gora = document.getElementById('tx-sheet-gora');
+        expect(gora.contains(document.getElementById('tx-quick-summary'))).toBe(true);
+        expect(document.getElementById('tx-sheet-dodaj').getAttribute('form')).toBe('transaction-form');
+        expect(document.getElementById('tx-sheet-dodaj').textContent.trim()).toBe('Dodaj');
+        document.getElementById('tx-sheet-zamknij').click();
+        expect(document.getElementById('transaction-form').contains(document.getElementById('tx-quick-summary'))).toBe(true);
+    });
+
+    it('na Androidzie strona dostaje znacznik android (inny układ belki)', () => {
+        const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14; Pixel 8)');
+        initSzybkiWpis();
+        expect(document.documentElement.classList.contains('android')).toBe(true);
+        ua.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
+        initSzybkiWpis();
+        expect(document.documentElement.classList.contains('android')).toBe(false);
+        ua.mockRestore();
     });
 
     it('„+" nie pokazuje się na zakładce Transakcje ani na komputerze', () => {

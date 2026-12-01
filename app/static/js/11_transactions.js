@@ -40,13 +40,13 @@ document.getElementById('transaction-form').addEventListener('submit', async fun
     e.preventDefault();
     if (zapisTransakcjiTrwa) return;
     zapisTransakcjiTrwa = true;
-    const przycisk = document.getElementById('submit-btn');
-    if (przycisk) przycisk.disabled = true;
+    const przyciski = document.querySelectorAll('#submit-btn, #tx-sheet-dodaj');
+    przyciski.forEach(b => { b.disabled = true; });
     try {
         await zapiszTransakcjeZFormularza();
     } finally {
         zapisTransakcjiTrwa = false;
-        if (przycisk) przycisk.disabled = false;
+        przyciski.forEach(b => { b.disabled = false; });
     }
 });
 
@@ -111,7 +111,7 @@ async function zapiszTransakcjeZFormularza() {
         if (response.ok) {
             const nowa = await response.json();
             document.getElementById('tx-comment').value = '';
-            // Czyste pole na kolejny wpis; data i konto zostają tylko przy „Zachowaj datę i konto".
+            // Czyste pole na kolejny wpis; data i konto zostają.
             poZapisieSzybkiegoWpisu();
 
             const kwota = `${finalAmount < 0 ? '−' : '+'}${formatKwota(Math.abs(finalAmount))} PLN`;

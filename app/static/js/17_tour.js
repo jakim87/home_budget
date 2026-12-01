@@ -34,7 +34,7 @@ const TOURS = {
         },
         {
             el: '#submit-btn',
-            akcja: 'Naciśnij Enter albo kliknij „Zapisz”',
+            akcja: 'Naciśnij Enter albo kliknij „Dodaj”',
             efekt: 'Saldo konta zmieni się od razu — w odróżnieniu od wyciągu z banku, który najpierw czeka w poczekalni zakładki Import. Linia obok przycisku mówi, co dokładnie się zapisze; po zapisie komunikat przez chwilę pozwala to „Cofnij”.',
         },
         {

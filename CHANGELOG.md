@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.0](https://github.com/jakim87/home_budget/compare/v1.9.0...v1.10.0) (2026-12-01)
+
+
+### Funkcje
+
+* szybki wpis na telefonie z przyciskiem „Dodaj” zawsze nad klawiaturą ([#291](https://github.com/jakim87/home_budget/issues/291)) ([058b96c](https://github.com/jakim87/home_budget/commit/058b96cebb0784c21116587427250e1500162220))
+
+
+### Poprawki
+
+* iPhone nie powiększa strony po dotknięciu pola formularza ([#293](https://github.com/jakim87/home_budget/issues/293)) ([5386e6d](https://github.com/jakim87/home_budget/commit/5386e6db786cf798ad416bea914f3b3b7682c605))
+
 ## [1.9.0](https://github.com/jakim87/home_budget/compare/v1.8.0...v1.9.0) (2026-11-20)
 
 

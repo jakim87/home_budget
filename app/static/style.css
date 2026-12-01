@@ -109,6 +109,12 @@ html.android #tx-sheet-dodaj { padding: 0.45rem 1.25rem; border-radius: 999px; b
 @keyframes wysunPanel { from { transform: translateY(100%); } to { transform: none; } }
 /* Na telefonie komunikaty nad przyciskiem „+", nie pod nim. */
 @media (pointer: coarse) { #toast-container { bottom: 88px; } }
+/* Safari na iPhonie powiększa stronę, gdy dotknięte pole ma czcionkę mniejszą niż 16 px, i nie
+   oddala jej po wyjściu z pola: krawędzie zostają ucięte, a przycisk „+" ląduje poza ekranem.
+   Na ekranie dotykowym pola dostają więc 16 px (!important, bo klasy text-sm/text-xs wygrywają z selektorem elementu). */
+@media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+}
 /* Akcje wierszy (edycja, archiwum, przesuwanie) pojawiają się po najechaniu myszą.
    Ekran dotykowy nie ma najechania — bez tej reguły byłyby tam niewidoczne. */
 @media (hover: none) { .group .group-hover\:opacity-100 { opacity: 1; } }

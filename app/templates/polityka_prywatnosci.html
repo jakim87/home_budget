@@ -19,11 +19,15 @@
     </tr>
     <tr>
         <td>Dane finansowe</td>
-        <td>nazwy i typy kont, nazwa banku, numer rachunku (jeśli zostanie podany), saldo, waluta, oznaczenie właściciela i współwłaściciela konta; transakcje (data, tytuł, kwota, kategoria, kontrahent, komentarz, oryginalny opis z wyciągu), podziały transakcji, transakcje cykliczne i zaplanowane, budżety</td>
+        <td>nazwy i typy kont, nazwa banku, numer rachunku (jeśli zostanie podany), saldo, waluta, oznaczenie właściciela i współwłaściciela konta; transakcje (data, tytuł, kwota, kategoria, kontrahent, komentarz, oryginalny opis z wyciągu), podziały transakcji, transakcje cykliczne i zaplanowane, budżety; przy paragonach (wersja alfa) - data i godzina włączenia tej funkcji oraz zapamiętane pary „nazwa pozycji z paragonu → kategoria”</td>
     </tr>
     <tr>
         <td>Dane o imporcie</td>
         <td>metadane wgranych wyciągów: nazwa pliku, bank, format, zakres dat, liczba zaimportowanych i pominiętych pozycji, data importu</td>
+    </tr>
+    <tr>
+        <td>Próbki paragonów do nauki odczytu (wersja alfa)</td>
+        <td>zdjęcie paragonu wysłane przez Użytkownika osobnym kliknięciem „Wyślij próbkę”, z zamalowanymi w telefonie, przed wysłaniem, liniami zawierającymi NIP, numer karty lub numer klienta oraz całą częścią paragonu poniżej sumy; poprawione przez Użytkownika pozycje i suma; odczytany tekst bez tych linii; powiązanie z kontem autora i data wysłania</td>
     </tr>
     <tr>
         <td>Zgłoszenia o działaniu Aplikacji</td>
@@ -34,6 +38,7 @@
         <td>logi Aplikacji: data, metoda i ścieżka żądania, kod odpowiedzi, czas obsługi, nazwa zalogowanego użytkownika; przy logowaniu i nieudanych próbach logowania również adres IP; logi serwera WWW: przy każdym żądaniu - także od osób bez konta - adres IP, data, adres żądanej strony, kod odpowiedzi, identyfikator przeglądarki (User-Agent) i adres strony odsyłającej; techniczne ciasteczko sesji</td>
     </tr>
 </table>
+<p><strong>Zdjęcie paragonu nie trafia na serwer</strong> - pozycje odczytuje przeglądarka w telefonie Użytkownika. Wyjątkiem jest próbka do nauki, którą Użytkownik wysyła sam, osobnym kliknięciem. Zamalowanie danych wrażliwych opiera się na automatycznym odczycie i może nie zadziałać przy nieczytelnym zdjęciu - przed wysłaniem Użytkownik widzi zdjęcie w postaci, w jakiej trafi na serwer.</p>
 <p><strong>Plik wyciągu nie jest przechowywany</strong> - po przetworzeniu zostają wyłącznie transakcje i wymienione wyżej metadane importu. Hasło nie jest nigdzie zapisywane w postaci jawnej.</p>
 <p>Dane finansowe wprowadza sam Użytkownik. To on decyduje, jak szczegółowe informacje trafiają do Aplikacji - nazwy kontrahentów i tytuły przelewów mogą pośrednio ujawniać np. stan zdrowia czy przekonania, dlatego warto ograniczać je do niezbędnego minimum.</p>
 <p><strong>Zgłoszenie o działaniu Aplikacji czyta administrator.</strong> Formularz nie przyjmuje plików ani zrzutów ekranu, a wpisaną treść widzi administrator w postaci, w jakiej została wysłana - dlatego nie należy umieszczać w niej kwot, nazw kontrahentów ani innych danych ze swojego budżetu, jeśli nie są konieczne do opisania problemu.</p>
@@ -52,6 +57,10 @@
     <tr>
         <td>Dane, które mogą ujawniać szczególne kategorie danych (np. stan zdrowia, przekonania), jeśli Użytkownik sam wprowadzi lub zaimportuje takie transakcje</td>
         <td>art. 9 ust. 2 lit. a RODO - wyraźna zgoda wyrażona przez dobrowolne wprowadzenie lub wgranie takich transakcji; zgodę można wycofać w każdej chwili, usuwając te dane (wycofanie zgody nie wpływa na zgodność z prawem przetwarzania dokonanego przed jej wycofaniem)</td>
+    </tr>
+    <tr>
+        <td>Ulepszanie odczytu paragonów na podstawie próbek wysłanych przez Użytkownika</td>
+        <td>art. 6 ust. 1 lit. a RODO - zgoda wyrażona osobno przy każdej próbce przez kliknięcie „Wyślij próbkę”; zgodę można wycofać w każdej chwili przyciskiem „Usuń wysłane próbki” w Aplikacji albo pisząc na adres kontaktowy (wycofanie zgody nie wpływa na zgodność z prawem przetwarzania dokonanego przed jej wycofaniem)</td>
     </tr>
     <tr>
         <td>Bezpieczeństwo usługi: logi serwera, ograniczanie liczby prób logowania, blokowanie nadużyć</td>
@@ -77,6 +86,7 @@
     <li><strong>Dane konta i dane finansowe</strong> - do czasu usunięcia ich przez Użytkownika albo usunięcia konta na jego żądanie. Dotyczy to także zapisu potwierdzenia komunikatu o zmianie dokumentów: jest częścią konta i znika razem z nim.</li>
     <li><strong>Usunięte transakcje</strong> - są kasowane od razu i trwale; Aplikacja nie prowadzi ich archiwum. Mogą jeszcze pozostawać w kopiach zapasowych bazy (patrz niżej).</li>
     <li><strong>Kopie zapasowe bazy danych</strong> - powstają codziennie, są szyfrowane i przechowywane przez 14 dni, po czym są kasowane. Dane usunięte z Aplikacji (także po usunięciu konta) znikają więc z kopii najpóźniej po 14 dniach. Kopie służą wyłącznie odtworzeniu usługi po awarii.</li>
+    <li><strong>Próbki paragonów</strong> - 30 dni od wysłania, po czym są kasowane przy codziennym porządkowaniu (najpóźniej 31. dnia), albo wcześniej, gdy Użytkownik usunie je przyciskiem w Aplikacji. Leżą w plikach na serwerze, poza bazą danych, więc nie trafiają do kopii zapasowych.</li>
     <li><strong>Zgłoszenia o działaniu Aplikacji</strong> - do czasu rozpatrzenia przez administratora i usunięcia przez niego; nie są kasowane automatycznie wraz z danymi konta, bo stanowią korespondencję z administratorem, a nie zawartość budżetu Użytkownika.</li>
     <li><strong>Logi Aplikacji</strong> - podlegają rotacji raz w tygodniu; oprócz bieżącego pliku przechowywanych jest osiem poprzednich (skompresowanych), a starsze są kasowane - wpis w logu znika więc najpóźniej po ok. dziewięciu tygodniach.</li>
     <li><strong>Logi serwera WWW</strong> - podlegają rotacji codziennie i są przechowywane przez 14 dni, po czym są kasowane.</li>
@@ -85,12 +95,12 @@
 <h2>5. Odbiorcy danych</h2>
 <ul>
     <li>Dane <strong>nie są sprzedawane, wynajmowane ani udostępniane</strong> podmiotom trzecim w celach marketingowych. Aplikacja nie zawiera reklam ani narzędzi analitycznych śledzących Użytkownika.</li>
-    <li>Odbiorcą danych może być dostawca serwera (hostingu), na którym działa instancja Aplikacji - jako podmiot przetwarzający, w zakresie niezbędnym do jej utrzymania. Logi serwera i kopie zapasowe nie opuszczają tego serwera.</li>
+    <li>Odbiorcą danych może być dostawca serwera (hostingu), na którym działa instancja Aplikacji - jako podmiot przetwarzający, w zakresie niezbędnym do jej utrzymania. Logi serwera i kopie zapasowe nie opuszczają tego serwera. Próbki paragonów przegląda i wykorzystuje do nauki odczytu wyłącznie administrator; nie są przekazywane innym podmiotom.</li>
     <li>Wiadomość e-mail wysłana na adres kontaktowy trafia do dostawcy skrzynki pocztowej administratora{% if config.APP_CONTACT_EMAIL.endswith('@gmail.com') %} - Google Ireland Limited (usługa Gmail){% endif %}, który przetwarza ją na zasadach określonych przez siebie.</li>
 </ul>
 
 <h2>6. Profilowanie i decyzje automatyczne</h2>
-<p>Aplikacja automatycznie podpowiada kategorię i kontrahenta dla importowanych transakcji oraz wykrywa przelewy wewnętrzne. Są to proste reguły dopasowania tekstu, działające wyłącznie na danych Użytkownika i możliwe do poprawienia ręcznie. Nie podejmujemy zautomatyzowanych decyzji wywołujących skutki prawne ani w podobny sposób istotnie wpływających na Użytkownika w rozumieniu art. 22 RODO. Dane nie są wykorzystywane do oceny zdolności kredytowej ani do profilowania marketingowego.</p>
+<p>Aplikacja automatycznie podpowiada kategorię i kontrahenta dla importowanych transakcji, kategorie pozycji z paragonu oraz wykrywa przelewy wewnętrzne. Są to proste reguły dopasowania tekstu, działające wyłącznie na danych Użytkownika i możliwe do poprawienia ręcznie. Nie podejmujemy zautomatyzowanych decyzji wywołujących skutki prawne ani w podobny sposób istotnie wpływających na Użytkownika w rozumieniu art. 22 RODO. Dane nie są wykorzystywane do oceny zdolności kredytowej ani do profilowania marketingowego.</p>
 
 <h2>7. Prawa Użytkownika</h2>
 <p>Przysługuje Ci prawo do:</p>

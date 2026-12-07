@@ -72,6 +72,10 @@ class Config:
     DEMO_USERNAME = os.getenv('DEMO_USERNAME', 'demo')
     DEMO_PASSWORD = os.getenv('DEMO_PASSWORD', 'demo-do-ogladania')
 
+    # Próbki paragonów do nauki odczytu (alfa): pliki na dysku serwera, poza bazą
+    # i jej kopiami; po 30 dniach kasuje je `flask receipt-samples-purge`.
+    RECEIPT_SAMPLES_DIR = os.getenv('RECEIPT_SAMPLES_DIR', str(Path(__file__).parent / 'instance' / 'probki_paragonow'))
+
     # Aplikacja stoi za reverse proxy (nginx) — bez tego request.remote_addr to
     # zawsze 127.0.0.1, więc logi logowań i każdy limit per-IP są bezwartościowe.
     # Włączać WYŁĄCZNIE gdy przed aplikacją faktycznie stoi zaufane proxy: przy

@@ -123,3 +123,65 @@ describe('podzialyZParagonu', () => {
         expect(podzialyZParagonu([...dlugie, { nazwa: 'zero', kwota: 0, kategoria: 'Y' }], 'Zakupy')).toHaveLength(1);
     });
 });
+
+describe('pamięć kategorii pozycji', () => {
+    it('klucz jak na serwerze: małe litery, pojedyncze spacje', () => {
+        expect(kluczPozycji('  MLEKO   UHT 1L ')).toBe('mleko uht 1l');
+        expect(kluczPozycji(null)).toBe('');
+    });
+
+    it('nadaje zapamiętaną kategorię tylko pozycjom bez wyboru i tylko istniejącą', () => {
+        const pamiec = { 'mleko uht': 'Jedzenie', 'papier': 'Usunięta', 'chleb': 'Jedzenie' };
+        const wynik = zastosujPamiec([
+            { nazwa: 'MLEKO  UHT', kwota: 3, kategoria: '' },
+            { nazwa: 'Papier', kwota: 5, kategoria: '' },
+            { nazwa: 'Chleb', kwota: 4, kategoria: 'Pieczywo' },
+        ], pamiec, ['Jedzenie', 'Pieczywo']);
+        expect(wynik).toEqual([
+            { nazwa: 'MLEKO  UHT', kwota: 3, kategoria: 'Jedzenie', zapamietana: true },
+            { nazwa: 'Papier', kwota: 5, kategoria: '' },
+            { nazwa: 'Chleb', kwota: 4, kategoria: 'Pieczywo' },
+        ]);
+    });
+
+    it('do zapisu idą tylko pozycje z „zapamiętaj”; kategoria transakcji = zapomnij', () => {
+        const kategorie = [{ id: 1, name: 'Jedzenie', type: 'expense' }, { id: 2, name: 'Pensja', type: 'income' }];
+        expect(wpisyPamieci([
+            { nazwa: 'Mleko', kategoria: 'Jedzenie', zapamietaj: true },
+            { nazwa: 'Chleb', kategoria: 'Jedzenie' },
+            { nazwa: 'Papier', kategoria: '', zapamietaj: true },
+            { nazwa: 'Dziwne', kategoria: 'Pensja', zapamietaj: true },
+            { nazwa: '  ', kategoria: 'Jedzenie', zapamietaj: true },
+        ], kategorie)).toEqual([
+            { name: 'Mleko', category_id: 1 },
+            { name: 'Papier', category_id: null },
+        ]);
+    });
+});
+
+describe('zamalowanieProbki', () => {
+    const linia = (text, y0) => ({ text, bbox: { y0, y1: y0 + 20 } });
+
+    it('zamalowuje NIP nabywcy przed sumą i wszystko pod sumą, tekst bez tych linii', () => {
+        const linie = [
+            linia('PARAGON FISKALNY', 100),
+            linia('N1P nabywcy 123-456-78-90', 130),
+            linia('MLEKO 2 x3,49 6,98 C', 160),
+            linia('SUMA PLN 6,98', 190),
+            linia('Karta **** 1234', 220),
+        ];
+        expect(zamalowanieProbki(linie, 400)).toEqual({
+            obszary: [{ y: 126, h: 28 }, { y: 214, h: 186 }],
+            tekst: 'PARAGON FISKALNY\nMLEKO 2 x3,49 6,98 C\nSUMA PLN 6,98',
+        });
+    });
+
+    it('łapie numer bez słowa NIP i nie rusza dat ani kwot', () => {
+        const linie = [linia('2026-11-14 nr 123', 10), linia('779-10-11-327', 40), linia('SUMA 1,00', 70)];
+        expect(zamalowanieProbki(linie, 100).obszary).toEqual([{ y: 36, h: 28 }, { y: 94, h: 6 }]);
+    });
+
+    it('bez sumy nie przygotowuje próbki', () => {
+        expect(zamalowanieProbki([linia('MLEKO 6,98 C', 10)], 100)).toBeNull();
+    });
+});

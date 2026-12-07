@@ -23,6 +23,7 @@ let virtualTransactions = [];
 // Wystąpienia cyklicznych i zaplanowanych, których termin nadszedł (ze wszystkich miesięcy) — licznik na zakładce Transakcje.
 let doPotwierdzenia = [];
 let paragonAlfa = false;  // użytkownik włączył paragony (alfa) — 25_paragon.js
+let paragonProbki = false;  // serwer przyjmuje próbki paragonów (od daty z polityki prywatności)
 
 // Stan okna rozbijania
 let splitTxId = null;

@@ -1,11 +1,13 @@
 // --- PARAGON (ALFA) ---
 //
-// Odczyt paragonu w przeglądarce (Tesseract.js z app/static/vendor). Zdjęcie nie
-// opuszcza telefonu: na serwer trafiają tylko pozycje, które użytkownik zatwierdzi
-// przy zapisie transakcji — jako podziały (TransactionSplit) per kategoria.
+// Odczyt paragonu w przeglądarce (Tesseract.js z app/static/vendor). Na serwer trafiają
+// tylko pozycje, które użytkownik zatwierdzi przy zapisie transakcji — jako podziały
+// (TransactionSplit) per kategoria — i kategorie pozycji, które kazał zapamiętać.
+// Zdjęcie opuszcza telefon wyłącznie jako próbka do nauki, po osobnym kliknięciu
+// i z zamalowanymi liniami wrażliwymi.
 //
-// Dwie części: czyste funkcje (rozbierzParagon, podzialyZParagonu — testy w
-// tests/js/paragon.test.js) i obsługa panelu #paragon-panel w formularzu transakcji.
+// Dwie części: czyste funkcje (rozbierzParagon, podzialyZParagonu, pamięć kategorii,
+// zamalowanieProbki — testy w tests/js/paragon.test.js) i obsługa panelu #paragon-panel.
 
 const PARAGON_VENDOR = '/static/vendor/tesseract-7.0.0/';
 
@@ -99,9 +101,57 @@ function podzialyZParagonu(pozycje, kategoriaSklepu) {
     }));
 }
 
+// --- Pamięć kategorii pozycji (jak kategoria domyślna kontrahenta) ---
+
+/** Nazwa pozycji do porównań — tak samo jak klucz_pozycji() w receipt_service.py. */
+function kluczPozycji(nazwa) {
+    return String(nazwa || '').trim().split(/\s+/).join(' ').toLowerCase().slice(0, 100);
+}
+
+/** Pozycjom bez kategorii nadaje zapamiętaną, jeśli ta kategoria nadal jest na liście. */
+function zastosujPamiec(pozycje, pamiec, nazwyKategorii) {
+    return pozycje.map(p => {
+        const kat = pamiec[kluczPozycji(p.nazwa)];
+        return !p.kategoria && kat && nazwyKategorii.includes(kat) ? { ...p, kategoria: kat, zapamietana: true } : p;
+    });
+}
+
+/** Pozycje z zaznaczonym „zapamiętaj” → [{name, category_id}]; kategoria transakcji (pusta) = zapomnij. */
+function wpisyPamieci(pozycje, kategorie) {
+    return pozycje.filter(p => p.zapamietaj && kluczPozycji(p.nazwa)).flatMap(p => {
+        if (!p.kategoria) return [{ name: p.nazwa, category_id: null }];
+        const kat = kategorie.find(c => c.name === p.kategoria && c.type === 'expense');
+        return kat ? [{ name: p.nazwa, category_id: kat.id }] : [];
+    });
+}
+
+// --- Próbka do nauki: co zamalować na zdjęciu ---
+
+// Szerzej niż RE_PARAGON_WRAZLIWA: OCR myli „NIP” z „N1P”, a NIP bywa bez słowa „NIP” (10 cyfr z kreskami).
+const RE_PARAGON_ZAMALUJ = /n[il1|]p|kart[aye]|klient|\*{3,}|(?:\d[\s-]?){10}/i;
+
+/**
+ * Linie z OCR [{text, bbox: {y0, y1}}] → { obszary: [{y, h}], tekst } albo null.
+ * Zamalowane (pełną szerokością): linie wrażliwe i wszystko poniżej linii z sumą —
+ * tam drukarki stawiają kartę, numer klienta i NIP nabywcy. Bez sumy nie wiadomo, gdzie
+ * kończą się pozycje, więc próbki nie da się bezpiecznie przygotować (null).
+ */
+function zamalowanieProbki(linie, wysokosc) {
+    const iSuma = linie.findIndex(l => RE_PARAGON_SUMA.test(l.text));
+    if (iSuma < 0) return null;
+    const margines = 4;
+    const doSumy = linie.slice(0, iSuma + 1);
+    const obszary = doSumy.filter(l => RE_PARAGON_ZAMALUJ.test(l.text))
+        .map(l => ({ y: Math.max(0, l.bbox.y0 - margines), h: l.bbox.y1 - l.bbox.y0 + 2 * margines }));
+    const podSuma = linie[iSuma].bbox.y1 + margines;
+    obszary.push({ y: podSuma, h: Math.max(0, wysokosc - podSuma) });
+    const tekst = doSumy.filter(l => !RE_PARAGON_ZAMALUJ.test(l.text)).map(l => l.text.trim()).join('\n');
+    return { obszary, tekst };
+}
+
 // --- Panel w formularzu transakcji ---
 
-const paragon = { aktywny: false, pozycje: [], suma: null, tekst: '', tryb: 'rozbij' };
+const paragon = { aktywny: false, pozycje: [], suma: null, tekst: '', tryb: 'rozbij', pamiec: {}, zdjecie: null, linie: [] };
 let tesseractLadowanie = null;
 
 function paragonEl(id) { return document.getElementById(id); }
@@ -113,11 +163,13 @@ function pokazKrokParagonu(krok) {
 
 function otworzParagon() {
     pokazKrokParagonu(paragonAlfa ? 'start' : 'zgoda');
+    paragonEl('paragon-probki-usun').classList.toggle('hidden', !paragonProbki);
 }
 
 function zamknijParagon() {
-    Object.assign(paragon, { aktywny: false, pozycje: [], suma: null, data: null, tekst: '' });
+    Object.assign(paragon, { aktywny: false, pozycje: [], suma: null, data: null, tekst: '', zdjecie: null, linie: [] });
     paragonEl('paragon-plik').value = '';
+    paragonEl('paragon-probka').classList.add('hidden');
     // Kwota i data zostają w formularzu, ale już nie „z paragonu”.
     document.querySelectorAll('[data-wpis-znacznik]').forEach(el => { if (el.textContent === 'z paragonu') el.textContent = 'ręcznie'; });
     paragonEl('paragon-panel').classList.add('hidden');
@@ -182,7 +234,7 @@ async function odczytajParagon(plik) {
     paragonEl('paragon-postep-tekst').textContent = 'Przygotowuję zdjęcie…';
     let worker = null;
     try {
-        const [zdjecie] = await Promise.all([przygotujZdjecie(plik), zaladujTesseract()]);
+        const [zdjecie, pamiec] = await Promise.all([przygotujZdjecie(plik), pobierzPamiecParagonu(), zaladujTesseract()]);
         const abs = p => new URL(PARAGON_VENDOR + p, location.href).href;
         // shortcut: tylko rdzeń z SIMD — telefon sprzed 2023 r. zobaczy błąd; dołożyć
         // tesseract-core-lstm.wasm.js, jeśli ktoś zgłosi.
@@ -194,7 +246,12 @@ async function odczytajParagon(plik) {
         });
         // 4 = jedna kolumna tekstu o różnej wielkości; odstępy zostają, bo dzielą nazwę od kwot.
         await worker.setParameters({ tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' });
-        const { data } = await worker.recognize(zdjecie);
+        // Linie z położeniem (blocks) są potrzebne tylko do zamalowania próbki do nauki.
+        const { data } = await worker.recognize(zdjecie, {}, { text: true, blocks: true });
+        Object.assign(paragon, {
+            pamiec, zdjecie,
+            linie: (data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines)),
+        });
         pokazWynikParagonu(data.text || '');
     } catch (err) {
         console.error(err);
@@ -208,7 +265,9 @@ async function odczytajParagon(plik) {
 
 function pokazWynikParagonu(tekst) {
     const odczyt = rozbierzParagon(tekst);
-    Object.assign(paragon, { aktywny: true, tekst, suma: odczyt.suma, data: odczyt.data, pozycje: odczyt.pozycje.map(p => ({ ...p, kategoria: '' })) });
+    Object.assign(paragon, { aktywny: true, tekst, suma: odczyt.suma, data: odczyt.data, pozycje: zastosujPamiec(odczyt.pozycje.map(p => ({ ...p, kategoria: '' })), paragon.pamiec, categories.map(c => c.name)) });
+    paragonEl('paragon-probka').classList.add('hidden');
+    paragonEl('paragon-probka-btn').classList.toggle('hidden', !paragonProbki);
     paragonEl('paragon-tekst').textContent = tekst;
 
     // Suma i data z paragonu trafiają do formularza jak wpisane ręcznie — szybki wpis ich nie nadpisze.
@@ -251,7 +310,7 @@ function rysujParagon() {
                 <input type="number" data-pole="kwota" value="${Number(p.kwota).toFixed(2)}" step="0.01" min="0" inputmode="decimal" aria-label="Kwota pozycji">
                 <button type="button" data-akcja="usun" aria-label="Usuń pozycję">✕</button>
             </div>
-            ${pozycje ? `<button type="button" data-akcja="kategoria" class="paragon-kat${p.kategoria ? '' : ' paragon-kat-sklep'}">${escapeHtml(p.kategoria || kategoriaSklepu() || 'wybierz kategorię')}</button>` : ''}
+            ${pozycje ? `<button type="button" data-akcja="kategoria" class="paragon-kat${p.kategoria ? '' : ' paragon-kat-sklep'}">${p.zapamietana || (p.zapamietaj && p.kategoria) ? '<span class="paragon-zakladka" title="zapamiętana kategoria" aria-label="zapamiętana kategoria"></span>' : ''}${escapeHtml(p.kategoria || kategoriaSklepu() || 'wybierz kategorię')}</button>` : ''}
         </li>`).join('') || '<li class="paragon-pusto">Nie rozpoznano pozycji. Dodaj je ręcznie albo spróbuj wyraźniejszego zdjęcia.</li>';
     paragonEl('paragon-legenda').classList.toggle('hidden', !pozycje || !paragon.pozycje.length);
     podsumujParagon();
@@ -292,6 +351,7 @@ function otworzWyborKategorii(i) {
         opcja('', `jak cała transakcja${kategoriaSklepu() ? ` (${kategoriaSklepu()})` : ''}`)
         + categories.filter(c => c.type === 'expense' && !c.is_system_category).map(c => opcja(c.name, c.name)).join('');
     paragonEl('paragon-nowa-kat-nazwa').value = '';
+    paragonEl('paragon-zapamietaj').checked = true;
     paragonEl('paragon-wybor').classList.remove('hidden');
 }
 
@@ -301,7 +361,8 @@ function zamknijWyborKategorii() {
 }
 
 function wybierzKategoriePozycji(nazwa) {
-    if (paragon.pozycje[paragonWybierana]) paragon.pozycje[paragonWybierana].kategoria = nazwa;
+    const p = paragon.pozycje[paragonWybierana];
+    if (p) Object.assign(p, { kategoria: nazwa, zapamietana: false, zapamietaj: paragonEl('paragon-zapamietaj').checked });
     zamknijWyborKategorii();
     rysujParagon();
 }
@@ -321,6 +382,90 @@ async function dodajKategorieZParagonu(e) {
         updateCategorySelects();
         wybierzKategoriePozycji(wynik.name);
         showToast(`Dodano kategorię: ${wynik.name}`, 'success');
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+async function pobierzPamiecParagonu() {
+    try {
+        const r = await fetch('/api/receipts/categories');
+        return r.ok ? (await r.json()).items : {};
+    } catch {
+        return {};  // bez pamięci odczyt działa dalej, tylko bez podpowiedzi
+    }
+}
+
+/** Po zapisie transakcji: kategorie pozycji z zaznaczonym „zapamiętaj”. */
+async function zapiszPamiecParagonu() {
+    const items = paragon.aktywny ? wpisyPamieci(paragon.pozycje, categories) : [];
+    if (!items.length) return;
+    try {
+        const r = await fetch('/api/receipts/categories', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }),
+        });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'błąd serwera');
+    } catch (err) {
+        showToast('Transakcja zapisana, ale nie udało się zapamiętać kategorii pozycji: ' + err.message, 'error');
+    }
+}
+
+// --- Próbka do nauki: podgląd z zamalowaniem, wysyłka dopiero po „Wyślij” ---
+
+let paragonProbka = null;  // { canvas, tekst } przygotowanej próbki
+
+function przygotujProbke() {
+    const zr = paragon.zdjecie;
+    const zamalowanie = zr && zamalowanieProbki(paragon.linie, zr.height);
+    if (!zamalowanie) {
+        showToast('Nie widzę na zdjęciu linii z sumą, więc nie umiem bezpiecznie zamalować końca paragonu. Próbki z tego zdjęcia nie wyślę.', 'error');
+        return;
+    }
+    const c = document.createElement('canvas');
+    c.width = zr.width;
+    c.height = zr.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(zr, 0, 0);
+    ctx.fillStyle = '#000';
+    zamalowanie.obszary.forEach(o => ctx.fillRect(0, o.y, c.width, o.h));
+    paragonProbka = { canvas: c, tekst: zamalowanie.tekst };
+    paragonEl('paragon-probka-podglad').src = c.toDataURL('image/jpeg', 0.6);
+    paragonEl('paragon-probka').classList.remove('hidden');
+    paragonEl('paragon-probka').scrollIntoView({ block: 'nearest' });
+}
+
+async function wyslijProbke() {
+    if (!paragonProbka) return;
+    const przycisk = paragonEl('paragon-probka-wyslij');
+    przycisk.disabled = true;
+    try {
+        const zdjecie = await new Promise(ok => paragonProbka.canvas.toBlob(ok, 'image/jpeg', 0.8));
+        const dane = new FormData();
+        dane.append('image', zdjecie, 'paragon.jpg');
+        dane.append('opis', JSON.stringify({
+            pozycje: paragon.pozycje.map(p => ({ nazwa: p.nazwa, kwota: Number(p.kwota) || 0 })),
+            suma: paragon.suma,
+            tekst: paragonProbka.tekst,
+        }));
+        const r = await fetch('/api/receipts/samples', { method: 'POST', body: dane });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Nie udało się wysłać próbki.');
+        paragonEl('paragon-probka').classList.add('hidden');
+        paragonEl('paragon-probka-btn').classList.add('hidden');  // jedna próbka z jednego zdjęcia
+        showToast('Dziękuję! Próbka trafiła na serwer i zniknie po 30 dniach.', 'success');
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        przycisk.disabled = false;
+    }
+}
+
+async function usunProbki() {
+    if (!confirm('Usunąć z serwera wszystkie wysłane przez Ciebie próbki paragonów? Tego nie można cofnąć.')) return;
+    try {
+        const r = await fetch('/api/receipts/samples', { method: 'DELETE' });
+        if (!r.ok) throw new Error('Nie udało się usunąć próbek.');
+        const { deleted } = await r.json();
+        showToast(deleted ? `Usunięto próbki: ${deleted}.` : 'Nie było żadnych próbek do usunięcia.', 'success');
     } catch (err) {
         showToast(err.message, 'error');
     }
@@ -390,6 +535,11 @@ function initParagon() {
         if (b) wybierzKategoriePozycji(b.dataset.kategoria);
     });
     paragonEl('paragon-nowa-kat').addEventListener('submit', dodajKategorieZParagonu);
+
+    paragonEl('paragon-probka-btn').addEventListener('click', przygotujProbke);
+    paragonEl('paragon-probka-wyslij').addEventListener('click', wyslijProbke);
+    paragonEl('paragon-probka-anuluj').addEventListener('click', () => paragonEl('paragon-probka').classList.add('hidden'));
+    paragonEl('paragon-probki-usun').addEventListener('click', usunProbki);
 }
 
 if (typeof document !== 'undefined' && document.getElementById('paragon-panel')) initParagon();

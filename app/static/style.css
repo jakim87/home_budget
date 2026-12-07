@@ -253,6 +253,10 @@ html.android #tx-sheet-dodaj { padding: 0.45rem 1.25rem; border-radius: 999px; b
 .paragon-kat { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0.25rem; padding: 0.05rem 0.6rem; border: 1px solid rgba(32, 31, 29, 0.16); border-radius: 999px; background: #fff; font-size: 0.75rem; color: #444141; }
 .paragon-kat::after { content: ""; width: 0.35rem; height: 0.35rem; border-right: 1.5px solid #9b9797; border-bottom: 1.5px solid #9b9797; transform: translateY(-2px) rotate(45deg); }
 .paragon-kat-sklep { border-style: dashed; color: #7d7979; }
+/* Zakładka = kategoria z pamięci pozycji (jak kategoria domyślna kontrahenta). */
+.paragon-zakladka { width: 0.5rem; height: 0.7rem; background: #a87b2d; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
+.paragon-probka { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border: 1px solid rgba(32, 31, 29, 0.16); border-radius: 0.75rem; background: #fff; font-size: 0.8rem; color: #444141; }
+.paragon-probka img { max-height: 22rem; object-fit: contain; border: 1px solid rgba(32, 31, 29, 0.12); border-radius: 0.5rem; background: #f1f0ee; }
 .paragon-pusto { color: #64748b; }
 .paragon-suma { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem; color: #605d5d; font-variant-numeric: tabular-nums; }
 .paragon-ok { color: #3d6b3d; font-weight: 600; }

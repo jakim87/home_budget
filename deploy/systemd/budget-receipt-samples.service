@@ -1,0 +1,8 @@
+[Unit]
+Description=Kasowanie probek paragonow starszych niz 30 dni
+
+[Service]
+Type=oneshot
+User=budget
+WorkingDirectory=/opt/budget
+ExecStart=/opt/budget/venv/bin/flask receipt-samples-purge

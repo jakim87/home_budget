@@ -289,6 +289,7 @@
                                 <label for="paragon-plik" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg cursor-pointer">Zrób lub wybierz zdjęcie</label>
                                 <button type="button" data-paragon-zamknij class="text-slate-600 underline">Zamknij</button>
                                 <button type="button" id="paragon-wylacz" class="ml-auto text-xs text-slate-500 underline">Wyłącz alfę</button>
+                                <button type="button" id="paragon-probki-usun" class="hidden text-xs text-slate-500 underline">Usuń wysłane próbki</button>
                                 <p class="w-full text-xs text-slate-500">Paragon płasko, w dobrym świetle, cały w kadrze.</p>
                             </div>
                             <p id="paragon-postep" class="hidden" aria-live="polite"><span id="paragon-postep-tekst"></span></p>
@@ -304,6 +305,16 @@
                                     <button type="button" id="paragon-dodaj" class="text-blue-700 underline">+ Dodaj pozycję</button>
                                     <label for="paragon-plik" class="text-blue-700 underline cursor-pointer">Inne zdjęcie</label>
                                     <button type="button" data-paragon-zamknij class="text-slate-600 underline">Usuń paragon</button>
+                                </div>
+                                <button type="button" id="paragon-probka-btn" class="hidden self-start text-sm text-blue-700 underline">Wyślij próbkę do nauki odczytu…</button>
+                                <!-- Podgląd próbki: dokładnie to zdjęcie trafi na serwer, dopiero po „Wyślij”. -->
+                                <div id="paragon-probka" class="hidden paragon-probka">
+                                    <p>Tak zobaczy to administrator. Zamalowane są linie z NIP-em, kartą lub numerem klienta i wszystko pod sumą. <b>Sprawdź, czy nic wrażliwego nie zostało.</b> Próbka służy tylko do ulepszania odczytu i zniknie z serwera po 30 dniach (wcześniej: „Usuń wysłane próbki”).</p>
+                                    <img id="paragon-probka-podglad" alt="Zdjęcie próbki z zamalowanymi liniami">
+                                    <div class="flex gap-2">
+                                        <button type="button" id="paragon-probka-wyslij" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">Wyślij próbkę</button>
+                                        <button type="button" id="paragon-probka-anuluj" class="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg">Anuluj</button>
+                                    </div>
                                 </div>
                                 <details class="text-xs text-slate-500">
                                     <summary class="cursor-pointer">Odczytany tekst</summary>
@@ -1517,6 +1528,7 @@
             </div>
             <p id="paragon-wybor-pozycja" class="text-sm text-slate-500"></p>
             <ul id="paragon-wybor-lista"></ul>
+            <label class="flex items-center gap-2 pt-3 text-sm"><input type="checkbox" id="paragon-zapamietaj" checked> zapamiętaj dla tej pozycji</label>
             <form id="paragon-nowa-kat" class="flex gap-2 pt-3">
                 <input type="text" id="paragon-nowa-kat-nazwa" maxlength="100" placeholder="+ Nowa kategoria" aria-label="Nazwa nowej kategorii" class="flex-1 min-w-0 p-2 border border-slate-300 rounded-lg text-sm">
                 <button type="submit" class="px-3 py-2 text-sm text-blue-700 border border-slate-300 rounded-lg">Dodaj</button>

@@ -88,6 +88,7 @@ def build_init_payload(user_token: str) -> dict:
         'saved_views': [view_dict(w) for w in list_views(user_token)],
         'legal_notice': legal_notice_service.notice_state(user_token),
         'receipts_alpha': receipt_service.alfa_wlaczona(user_token),
+        'receipts_samples': receipt_service.probki_dostepne(),
         # Wystąpienia cyklicznych i zaplanowanych, których termin nadszedł — licznik
         # na zakładce Transakcje liczy je ze wszystkich miesięcy, nie z oglądanego.
         'do_potwierdzenia': sorted(

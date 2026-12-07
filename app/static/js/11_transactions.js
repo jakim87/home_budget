@@ -119,6 +119,7 @@ async function zapiszTransakcjeZFormularza() {
         if (response.ok) {
             const nowa = await response.json();
             document.getElementById('tx-comment').value = '';
+            zapiszPamiecParagonu();  // bez await: pamięć kategorii nie blokuje kolejnego wpisu
             zamknijParagon();
             // Czyste pole na kolejny wpis; data i konto zostają.
             poZapisieSzybkiegoWpisu();

@@ -39,6 +39,7 @@ docs/plany/
 
 # Logi aplikacji
 logs/
+instance/
 
 # System files
 .DS_Store

@@ -21,6 +21,13 @@ logger = logging.getLogger(__name__)
 # `punkty` - krótkie streszczenie po ludzku. Baner po zalogowaniu pokazuje
 # użytkownikowi wpisy nowsze niż te, które potwierdził.
 ZMIANY_DOKUMENTOW = (
+    {'data': date(2026, 12, 7), 'od': date(2026, 12, 14), 'punkty': (
+        'Polityka prywatności: opisaliśmy paragony (wersja alfa) - odczyt zdjęcia działa w Twoim telefonie, '
+        'a na serwer trafiają tylko zatwierdzone pozycje i zapamiętane kategorie pozycji',
+        'Polityka prywatności: zdjęcie paragonu możesz wysłać jako próbkę do nauki odczytu - tylko osobnym '
+        'kliknięciem, z zamalowanymi liniami z NIP-em i numerem karty; próbki kasujemy po 30 dniach '
+        'albo wcześniej na Twoje żądanie (przycisk w aplikacji)',
+    )},
     {'data': date(2026, 11, 20), 'od': date(2026, 11, 27), 'punkty': (
         'Regulamin: zmiany ogłaszamy z wyprzedzeniem co najmniej 7 dni, nie działają wstecz, '
         'a przed ich wejściem w życie możesz zrezygnować z korzystania z Aplikacji i usunąć konto',

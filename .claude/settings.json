@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/straznik_architektury.py\"",
+            "timeout": 60,
+            "statusMessage": "Strażnik architektury"
+          }
+        ]
+      }
+    ]
+  }
+}

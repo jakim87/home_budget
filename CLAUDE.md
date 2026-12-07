@@ -282,6 +282,11 @@ Drugi workflow, `.github/workflows/jakosc.yml`, dokłada dwie bramki: **ruff** (
 
 Test conventions: amounts as `Decimal("...")` (never float; exception: assertions on JSON API responses), API-mutating tests assert both HTTP status **and** DB state, every endpoint with an ID gets an IDOR test in `tests/test_authorization.py`.
 
+**Strażnik architektury** — trzy warstwy, od najtańszej:
+1. `tests/test_architektura.py` (ast, bez bazy, ~1 s, w CI razem z resztą): serwisy bez importów HTTP, modele bez importów wyższych warstw, blueprinty bez `db`/`sqlalchemy`, `float()` w serwisach tylko jako wartość do JSON-a, przypisanie `.balance` tylko w funkcji wołającej `zablokuj_konto()`, każda trasa z `<int:…>` obecna w `test_authorization.py`. Wyjątek od reguły dopisuje się w teście z uzasadnieniem.
+2. Hook `Stop` (`.claude/settings.json` → `.claude/hooks/straznik_architektury.py`): przy niezacommitowanych zmianach w `app/` uruchamia ten test przed końcem tury Claude'a; naruszenie zawraca Claude'a do poprawki (drugi raz z rzędu tylko ostrzega).
+3. Agent `architekt` (`.claude/agents/`, model sonnet): przed commitem zmiany w `app/` dotykającej więcej niż jednego pliku ocenia to, czego test nie widzi — właściwą warstwę, filtr `user_token`, powielanie istniejących funkcji, bliźniacze miejsca front↔serwer i aktualność CLAUDE.md.
+
 TDD workflow: RED (write failing test) → GREEN (minimal implementation) → REFACTOR.
 
 ### Adding New Features

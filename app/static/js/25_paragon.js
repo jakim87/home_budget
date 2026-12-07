@@ -12,15 +12,15 @@ const PARAGON_VENDOR = '/static/vendor/tesseract-7.0.0/';
 // Kwota z paragonu: „3,49”, „3.49”, po OCR czasem „3 ,49”.
 const PARAGON_K = String.raw`-?\d{1,5}\s?[.,]\s?\d{2}`;
 // Śmieci, które OCR wstawia między kwoty i przy literze PTU: kropki, myślniki, cudzysłowy, „|”.
-const PARAGON_J = String.raw`[\s\-–.:,'"|]`;
+const PARAGON_J = String.raw`[\s\-–.:;,'"|_]`;
 // „MLEKO 2 x3,49 6,98 C”, „1 szt x 4,99 4,99C”, „0,754 kg x 5,99 4,52 C”, po OCR też „2.x3,49 - 6,98: C”
-const RE_PARAGON_ILOSC = new RegExp(String.raw`(?:^|\s)\d+(?:[.,]\d{1,3})?[.,]?\s*(?:szt\.?|kg|op\.?|l)?\s*[x×*]\s*${PARAGON_K}${PARAGON_J}+(${PARAGON_K})${PARAGON_J}*[A-G]?\W*$`, 'i');
+const RE_PARAGON_ILOSC = new RegExp(String.raw`(?:^|\s)\d+(?:[.,]\d{1,3})?[.,:;]?\s*(?:szt\.?|kg|op\.?|l)?\s*[x×*]\s*${PARAGON_K}${PARAGON_J}+(${PARAGON_K})${PARAGON_J}*[A-G]?\W*$`, 'i');
 // „WODA 2,19 A” — sama wartość i litera stawki PTU
 const RE_PARAGON_WARTOSC = new RegExp(String.raw`(?:^|\s|['"])(${PARAGON_K})${PARAGON_J}*[A-G]\W*$`);
 const RE_PARAGON_RABAT = new RegExp(String.raw`^\W*(?:rabat|upust|obni|promoc)\D*?(${PARAGON_K})${PARAGON_J}*[A-G]?\W*$`, 'i');
 // Koniec listy pozycji: podsumowanie stawek PTU i suma.
 const RE_PARAGON_KONIEC = /^\W*(sprzeda|suma|ptu|razem|opodatk|sp\.?\s*op)/i;
-const RE_PARAGON_SUMA = new RegExp(String.raw`(?:suma|do\s+zap[lł]aty)\s*:?\s*(?:pln)?\s*:?\s*(${PARAGON_K})`, 'i');
+const RE_PARAGON_SUMA = new RegExp(String.raw`(?:suma|do\s+zap[lł]aty)[\s.:]*(?:pln)?[\s.:]*(${PARAGON_K})`, 'i');
 // Linia z numerem karty, klienta albo NIP-em nie może stać się nazwą pozycji —
 // nazwy pozycji jako jedyne trafiają na serwer.
 const RE_PARAGON_WRAZLIWA = /nip|kart[aye]|klient|\*{3,}|\d{8,}/i;
@@ -213,6 +213,7 @@ function pokazWynikParagonu(tekst) {
     const kwota = odczyt.suma ?? sumaPozycjiParagonu();
     if (kwota > 0) { document.getElementById('tx-amount').value = kwota.toFixed(2); szybkiWpis.reczne.add('kwota'); }
     if (odczyt.data) { document.getElementById('tx-date').value = odczyt.data; szybkiWpis.reczne.add('data'); }
+    podsumujWpis();  // belka panelu: „Zapisze: …” zamiast „Brakuje: kwoty”
 
     pokazKrokParagonu('wynik');
     rysujParagon();

@@ -76,6 +76,16 @@ describe('rozbierzParagon', () => {
         expect(p.suma).toBe(39.82);
     });
 
+    it('znosi dwukropki i średniki z OCR przy ilości i kropkę po SUMA', () => {
+        const p = rozbierzParagon('PARAGON FISKALNY.\nCHLEB ŻYTNI 500G      1:x4,99 4,99 C\nRabat            :     :         -1,00:\n'
+            + 'PŁYN DO NACZYŃ 1L     1 x8,49..; 8,49 A\nSPRZEDAŻ OPODATKOWANA A_       8,49\nSUMA. PTU    1,98\nSUMA. PLN    12,48');
+        expect(p.pozycje).toEqual([
+            { nazwa: 'CHLEB ŻYTNI 500G', kwota: 3.99 },
+            { nazwa: 'PŁYN DO NACZYŃ 1L', kwota: 8.49 },
+        ]);
+        expect(p.suma).toBe(12.48);
+    });
+
     it('pusty tekst nie wywraca odczytu', () => {
         expect(rozbierzParagon('')).toEqual({ pozycje: [], suma: null, data: null });
     });

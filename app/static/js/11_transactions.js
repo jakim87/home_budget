@@ -90,6 +90,13 @@ async function zapiszTransakcjeZFormularza() {
     const finalAmount = getSignFromCategoryName(categoryInput) * Math.abs(rawAmount);
     // Tytuł z szybkiego wpisu: tekst nazwy bez kwoty i daty, a gdy go nie ma — kategoria.
     const descInput = tytulWpisu(rozlozWpis(document.getElementById('tx-desc').value), categoryInput);
+    let splits;
+    try {
+        splits = podzialyParagonuDoZapisu(categoryInput, rawAmount);
+    } catch (err) {
+        showToast(err.message, 'error');
+        return;
+    }
 
     const txData = {
         date: dateInput,
@@ -98,7 +105,8 @@ async function zapiszTransakcjeZFormularza() {
         category: categoryInput,
         contractor_id: contractorId,
         account_id: parseInt(accountInput),
-        comment: commentInput || null
+        comment: commentInput || null,
+        splits
     };
 
     try {
@@ -111,6 +119,8 @@ async function zapiszTransakcjeZFormularza() {
         if (response.ok) {
             const nowa = await response.json();
             document.getElementById('tx-comment').value = '';
+            zapiszPamiecParagonu();  // bez await: pamięć kategorii nie blokuje kolejnego wpisu
+            zamknijParagon();
             // Czyste pole na kolejny wpis; data i konto zostają.
             poZapisieSzybkiegoWpisu();
 

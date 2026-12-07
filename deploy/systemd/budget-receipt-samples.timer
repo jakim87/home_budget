@@ -1,0 +1,10 @@
+[Unit]
+Description=Codzienne kasowanie probek paragonow starszych niz 30 dni
+
+[Timer]
+# Polityka prywatnosci obiecuje 30 dni — przebieg codzienny kasuje probke najpozniej 31. dnia.
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

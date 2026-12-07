@@ -157,6 +157,7 @@ def wipe_user_data(user_token: str, commit: bool = True) -> None:
             # demo nie dają się usunąć przy odtwarzaniu.
             "DELETE FROM statement_imports WHERE user_token = :utok",
             "DELETE FROM contractors WHERE user_token = :utok",
+            "DELETE FROM receipt_item_categories WHERE user_token = :utok",
         ):
             db.session.execute(text(stmt), params)
         db.session.flush()

@@ -268,8 +268,60 @@
                         <div id="tx-quick-tokens" class="hidden gap-2" aria-label="Skróty">
                             <button type="button" data-znacznik="@" class="flex-1 p-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700">@ konto</button>
                             <button type="button" data-znacznik="&gt;" class="flex-1 p-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700">&gt; przelew</button>
+                            <button type="button" id="paragon-btn" class="flex-1 flex items-center justify-center gap-1.5 p-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> paragon</button>
                         </div>
                         <div id="tx-quick-chips" class="hidden flex flex-wrap items-center gap-2 text-xs text-slate-500"></div>
+
+                        <!-- Paragon (alfa, 25_paragon.js): odczyt w przeglądarce, zdjęcie nie trafia na serwer. -->
+                        <div id="paragon-panel" class="hidden paragon-karta">
+                            <!-- Poza krokami panelu: etykieta ukrytego (display:none) pola pliku na iPhonie nie otwiera aparatu. -->
+                            <input type="file" id="paragon-plik" accept="image/*" class="sr-only">
+                            <h3 class="paragon-naglowek">Paragon <span class="paragon-alfa">alfa</span><span id="paragon-data" class="ml-auto"></span></h3>
+                            <div id="paragon-zgoda" class="hidden flex flex-col gap-2">
+                                <p>Aplikacja odczyta pozycje ze zdjęcia paragonu, a Ty sprawdzisz je i przypiszesz kategorie. Odczyt działa <b>w Twoim telefonie</b>: zdjęcie nie jest wysyłane na serwer. Na serwer trafiają tylko pozycje, które zatwierdzisz przy zapisie transakcji (nazwa, kwota, kategoria).</p>
+                                <p>Alfa to wczesna wersja do testów: odczyt bywa błędny, więc sprawdź pozycje przed zapisem. Pierwsze użycie pobiera ok. 7 MB. Możesz wyłączyć ją w każdej chwili.</p>
+                                <div class="flex flex-wrap gap-3">
+                                    <button type="button" id="paragon-zgoda-tak" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">Włączam alfę</button>
+                                    <button type="button" data-paragon-zamknij class="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg">Nie teraz</button>
+                                </div>
+                            </div>
+                            <div id="paragon-start" class="hidden flex flex-wrap items-center gap-3">
+                                <label for="paragon-plik" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg cursor-pointer">Zrób lub wybierz zdjęcie</label>
+                                <button type="button" data-paragon-zamknij class="text-slate-600 underline">Zamknij</button>
+                                <button type="button" id="paragon-wylacz" class="ml-auto text-xs text-slate-500 underline">Wyłącz alfę</button>
+                                <button type="button" id="paragon-probki-usun" class="hidden text-xs text-slate-500 underline">Usuń wysłane próbki</button>
+                                <p class="w-full text-xs text-slate-500">Paragon płasko, w dobrym świetle, cały w kadrze.</p>
+                            </div>
+                            <p id="paragon-postep" class="hidden" aria-live="polite"><span id="paragon-postep-tekst"></span></p>
+                            <div id="paragon-wynik" class="hidden flex flex-col gap-2">
+                                <div class="paragon-przelacznik" role="radiogroup" aria-label="Kategorie z paragonu">
+                                    <label><input type="radio" name="paragon-tryb" value="rozbij" class="sr-only" checked>Kategorie pozycji</label>
+                                    <label><input type="radio" name="paragon-tryb" value="sklep" class="sr-only">Kategoria sklepu</label>
+                                </div>
+                                <p id="paragon-legenda" class="text-xs text-slate-500">Dotknij kategorii, żeby ją zmienić. Przerywana ramka = kategoria całej transakcji.</p>
+                                <ul id="paragon-pozycje"></ul>
+                                <p id="paragon-suma" class="paragon-suma" aria-live="polite"></p>
+                                <div class="flex flex-wrap justify-between gap-3 text-sm">
+                                    <button type="button" id="paragon-dodaj" class="text-blue-700 underline">+ Dodaj pozycję</button>
+                                    <label for="paragon-plik" class="text-blue-700 underline cursor-pointer">Inne zdjęcie</label>
+                                    <button type="button" data-paragon-zamknij class="text-slate-600 underline">Usuń paragon</button>
+                                </div>
+                                <button type="button" id="paragon-probka-btn" class="hidden self-start text-sm text-blue-700 underline">Wyślij próbkę do nauki odczytu…</button>
+                                <!-- Podgląd próbki: dokładnie to zdjęcie trafi na serwer, dopiero po „Wyślij”. -->
+                                <div id="paragon-probka" class="hidden paragon-probka">
+                                    <p>Tak zobaczy to administrator. Zamalowane są linie z NIP-em, kartą lub numerem klienta i wszystko pod sumą. <b>Sprawdź, czy nic wrażliwego nie zostało.</b> Próbka służy tylko do ulepszania odczytu i zniknie z serwera po 30 dniach (wcześniej: „Usuń wysłane próbki”).</p>
+                                    <img id="paragon-probka-podglad" alt="Zdjęcie próbki z zamalowanymi liniami">
+                                    <div class="flex gap-2">
+                                        <button type="button" id="paragon-probka-wyslij" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">Wyślij próbkę</button>
+                                        <button type="button" id="paragon-probka-anuluj" class="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg">Anuluj</button>
+                                    </div>
+                                </div>
+                                <details class="text-xs text-slate-500">
+                                    <summary class="cursor-pointer">Odczytany tekst</summary>
+                                    <pre id="paragon-tekst" class="whitespace-pre-wrap mt-1"></pre>
+                                </details>
+                            </div>
+                        </div>
 
                         <!-- Rozpoznane pola: te same id co wcześniej; ręczna zmiana wygrywa z rozpoznaniem. -->
                         <div class="grid grid-cols-2 lg:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_10rem_minmax(0,1.2fr)] gap-3 pt-3 border-t border-slate-200">
@@ -1466,6 +1518,24 @@
          wiec wspolne zmienne (transactions, accounts...) i inline onclick dzialaja jak dotad.
          Kolejnosc MA znaczenie: 99_bootstrap.js (kod startowy) laduje sie OSTATNI, gdy
          wszystkie definicje funkcji sa juz dostepne. -->
+    <!-- Paragon (alfa): wybór kategorii pozycji, lista wysuwana od dołu (25_paragon.js). -->
+    <div id="paragon-wybor" class="hidden" role="dialog" aria-modal="true" aria-labelledby="paragon-wybor-tytul">
+        <div class="paragon-wybor-tlo" data-paragon-wybor-zamknij></div>
+        <div class="paragon-wybor-panel">
+            <div class="flex items-center">
+                <h3 id="paragon-wybor-tytul">Kategoria pozycji</h3>
+                <button type="button" data-paragon-wybor-zamknij aria-label="Zamknij" class="ml-auto px-2 text-xl text-slate-500">✕</button>
+            </div>
+            <p id="paragon-wybor-pozycja" class="text-sm text-slate-500"></p>
+            <ul id="paragon-wybor-lista"></ul>
+            <label class="flex items-center gap-2 pt-3 text-sm"><input type="checkbox" id="paragon-zapamietaj" checked> zapamiętaj dla tej pozycji</label>
+            <form id="paragon-nowa-kat" class="flex gap-2 pt-3">
+                <input type="text" id="paragon-nowa-kat-nazwa" maxlength="100" placeholder="+ Nowa kategoria" aria-label="Nazwa nowej kategorii" class="flex-1 min-w-0 p-2 border border-slate-300 rounded-lg text-sm">
+                <button type="submit" class="px-3 py-2 text-sm text-blue-700 border border-slate-300 rounded-lg">Dodaj</button>
+            </form>
+        </div>
+    </div>
+
     <script src="{{ url_for('static', filename='js/01_state.js') }}"></script>
     <script src="{{ url_for('static', filename='js/02_import.js') }}"></script>
     <script src="{{ url_for('static', filename='js/03_staging.js') }}"></script>
@@ -1490,6 +1560,7 @@
     <script src="{{ url_for('static', filename='js/22_wnioski_reguly.js') }}"></script>
     <script src="{{ url_for('static', filename='js/23_wnioski.js') }}"></script>
     <script src="{{ url_for('static', filename='js/24_komunikat_dokumentow.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/25_paragon.js') }}"></script>
     <script src="{{ url_for('static', filename='js/99_bootstrap.js') }}"></script>
 </body>
 </html>

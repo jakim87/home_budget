@@ -4,7 +4,7 @@ from app import db
 from app.models import Account, Contractor, Transaction, TransactionSplit
 from app.services.category_service import list_active as list_active_categories
 from app.services.exchange_rate_service import latest_rates, monthly_rates
-from app.services import legal_notice_service, planned_transaction_service, recurring_service
+from app.services import legal_notice_service, planned_transaction_service, receipt_service, recurring_service
 from app.services.saved_view_service import list_views, view_dict
 
 
@@ -87,6 +87,8 @@ def build_init_payload(user_token: str) -> dict:
         ],
         'saved_views': [view_dict(w) for w in list_views(user_token)],
         'legal_notice': legal_notice_service.notice_state(user_token),
+        'receipts_alpha': receipt_service.alfa_wlaczona(user_token),
+        'receipts_samples': receipt_service.probki_dostepne(),
         # Wystąpienia cyklicznych i zaplanowanych, których termin nadszedł — licznik
         # na zakładce Transakcje liczy je ze wszystkich miesięcy, nie z oglądanego.
         'do_potwierdzenia': sorted(

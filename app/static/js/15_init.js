@@ -23,6 +23,8 @@ async function fetchInitialData({ skipStagingRefresh = false } = {}) {
         monthlyRates = data.monthly_rates || {};
         savedViews = data.saved_views || [];
         doPotwierdzenia = data.do_potwierdzenia || [];
+        paragonAlfa = !!data.receipts_alpha;
+        paragonProbki = !!data.receipts_samples;
         renderKomunikatPrawny(data.legal_notice);
         odswiezLicznikPotwierdzen();
 

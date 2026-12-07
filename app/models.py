@@ -88,6 +88,8 @@ class User(db.Model, UserMixin):
     # Kiedy (UTC) użytkownik kliknął „Rozumiem” - dowód, że potwierdził. NULL przy ustawionym
     # legal_docs_ack = wersja przyjęta przy rejestracji (bez kliknięcia).
     legal_docs_ack_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+    # Kiedy (UTC) użytkownik włączył paragony w wersji alfa. NULL = wyłączone.
+    receipts_alpha_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
 
     def get_id(self):
         """Identyfikator w ciasteczku sesji = id + znacznik wersji hasła.
@@ -367,6 +369,25 @@ class SavedView(db.Model):
     name: Mapped[str] = mapped_column(String(60), nullable=False)
     config: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
+        default=lambda: datetime.now(timezone.utc), server_default=db.func.now()
+    )
+
+
+class ReceiptItemCategory(db.Model):
+    """Pamięć kategorii pozycji z paragonu (alfa): „MLEKO UHT 1L” → Jedzenie.
+
+    Jak kategoria domyślna kontrahenta, tylko dla nazwy pozycji. `name` to nazwa
+    po `klucz_pozycji()` (małe litery, pojedyncze spacje) — ta sama pozycja
+    z różnymi odstępami po OCR trafia w jeden wiersz.
+    """
+    __tablename__ = 'receipt_item_categories'
+    __table_args__ = (db.UniqueConstraint('user_token', 'name', name='uq_receipt_item_categories_user_name'),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_token: Mapped[str] = mapped_column(String(36), ForeignKey('users.token'), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    category_id: Mapped[int] = mapped_column(ForeignKey('categories.id'), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
         default=lambda: datetime.now(timezone.utc), server_default=db.func.now()
     )
 

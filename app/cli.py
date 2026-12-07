@@ -272,6 +272,23 @@ def register_commands(app):
         logger.info("CLI fix-transfer-contractors: przemianowano %d kontrahentów", len(zapisane))
         click.echo(f'Przemianowano {len(zapisane)}.')
 
+    @app.cli.command('receipt-samples-purge')
+    @with_appcontext
+    def receipt_samples_purge_command():
+        """Kasuje próbki paragonów starsze niż 30 dni (pod codzienny timer)."""
+        from app.services.receipt_service import usun_stare_probki
+        click.echo(f"Usunięto próbek: {usun_stare_probki()}")
+
+    @app.cli.command('receipt-samples-list')
+    @with_appcontext
+    def receipt_samples_list_command():
+        """Wypisuje ścieżki próbek paragonów (zdjęcie; opis obok w pliku .json)."""
+        from app.services.receipt_service import lista_probek
+        probki = lista_probek()
+        for plik in probki:
+            click.echo(str(plik))
+        click.echo(f"Razem: {len(probki)}")
+
     @app.cli.command('fetch-rates')
     @with_appcontext
     def fetch_rates_command():

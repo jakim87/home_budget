@@ -271,6 +271,48 @@
                         </div>
                         <div id="tx-quick-chips" class="hidden flex flex-wrap items-center gap-2 text-xs text-slate-500"></div>
 
+                        <!-- Paragon (alfa, 25_paragon.js): odczyt w przeglądarce, zdjęcie nie trafia na serwer. -->
+                        <div>
+                            <button type="button" id="paragon-btn" class="text-sm text-blue-700 underline decoration-blue-300 underline-offset-2 hover:decoration-blue-700">Dodaj paragon (alfa)</button>
+                        </div>
+                        <div id="paragon-panel" class="hidden rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-slate-700">
+                            <!-- Poza krokami panelu: etykieta ukrytego (display:none) pola pliku na iPhonie nie otwiera aparatu. -->
+                            <input type="file" id="paragon-plik" accept="image/*" class="sr-only">
+                            <div id="paragon-zgoda" class="hidden flex flex-col gap-2">
+                                <p class="font-semibold text-slate-800">Paragony – wersja alfa</p>
+                                <p>Aplikacja odczyta pozycje ze zdjęcia paragonu, a Ty sprawdzisz je i przypiszesz kategorie. Odczyt działa <b>w Twoim telefonie</b>: zdjęcie nie jest wysyłane na serwer. Na serwer trafiają tylko pozycje, które zatwierdzisz przy zapisie transakcji (nazwa, kwota, kategoria).</p>
+                                <p>Alfa to wczesna wersja do testów: odczyt bywa błędny, więc sprawdź pozycje przed zapisem. Pierwsze użycie pobiera ok. 7 MB. Możesz wyłączyć ją w każdej chwili.</p>
+                                <div class="flex flex-wrap gap-3">
+                                    <button type="button" id="paragon-zgoda-tak" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">Włączam alfę</button>
+                                    <button type="button" data-paragon-zamknij class="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg">Nie teraz</button>
+                                </div>
+                            </div>
+                            <div id="paragon-start" class="hidden flex flex-wrap items-center gap-3">
+                                <label for="paragon-plik" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg cursor-pointer">Zrób lub wybierz zdjęcie</label>
+                                <button type="button" data-paragon-zamknij class="text-slate-600 underline">Zamknij</button>
+                                <button type="button" id="paragon-wylacz" class="ml-auto text-xs text-slate-500 underline">Wyłącz alfę</button>
+                                <p class="w-full text-xs text-slate-500">Paragon płasko, w dobrym świetle, cały w kadrze.</p>
+                            </div>
+                            <p id="paragon-postep" class="hidden" aria-live="polite"><span id="paragon-postep-tekst"></span></p>
+                            <div id="paragon-wynik" class="hidden flex flex-col gap-2">
+                                <div class="flex flex-wrap gap-x-4 gap-y-1">
+                                    <label class="flex items-center gap-1"><input type="radio" name="paragon-tryb" value="rozbij" checked> Rozbij na kategorie</label>
+                                    <label class="flex items-center gap-1"><input type="radio" name="paragon-tryb" value="sklep"> Zostaw kategorię sklepu</label>
+                                </div>
+                                <ul id="paragon-pozycje"></ul>
+                                <button type="button" id="paragon-dodaj" class="self-start text-blue-700 underline">+ Dodaj pozycję</button>
+                                <p id="paragon-suma" class="text-xs text-slate-600" aria-live="polite"></p>
+                                <details class="text-xs text-slate-500">
+                                    <summary class="cursor-pointer">Odczytany tekst</summary>
+                                    <pre id="paragon-tekst" class="whitespace-pre-wrap mt-1"></pre>
+                                </details>
+                                <div class="flex flex-wrap gap-3">
+                                    <label for="paragon-plik" class="text-blue-700 underline cursor-pointer">Inne zdjęcie</label>
+                                    <button type="button" data-paragon-zamknij class="text-slate-600 underline">Usuń paragon</button>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Rozpoznane pola: te same id co wcześniej; ręczna zmiana wygrywa z rozpoznaniem. -->
                         <div class="grid grid-cols-2 lg:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_10rem_minmax(0,1.2fr)] gap-3 pt-3 border-t border-slate-200">
                             <div class="flex flex-col gap-1 col-span-2 lg:col-span-1">
@@ -1490,6 +1532,7 @@
     <script src="{{ url_for('static', filename='js/22_wnioski_reguly.js') }}"></script>
     <script src="{{ url_for('static', filename='js/23_wnioski.js') }}"></script>
     <script src="{{ url_for('static', filename='js/24_komunikat_dokumentow.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/25_paragon.js') }}"></script>
     <script src="{{ url_for('static', filename='js/99_bootstrap.js') }}"></script>
 </body>
 </html>

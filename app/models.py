@@ -88,6 +88,8 @@ class User(db.Model, UserMixin):
     # Kiedy (UTC) użytkownik kliknął „Rozumiem” - dowód, że potwierdził. NULL przy ustawionym
     # legal_docs_ack = wersja przyjęta przy rejestracji (bez kliknięcia).
     legal_docs_ack_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+    # Kiedy (UTC) użytkownik włączył paragony w wersji alfa. NULL = wyłączone.
+    receipts_alpha_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
 
     def get_id(self):
         """Identyfikator w ciasteczku sesji = id + znacznik wersji hasła.

@@ -116,8 +116,10 @@ function otworzParagon() {
 }
 
 function zamknijParagon() {
-    Object.assign(paragon, { aktywny: false, pozycje: [], suma: null, tekst: '' });
+    Object.assign(paragon, { aktywny: false, pozycje: [], suma: null, data: null, tekst: '' });
     paragonEl('paragon-plik').value = '';
+    // Kwota i data zostają w formularzu, ale już nie „z paragonu”.
+    document.querySelectorAll('[data-wpis-znacznik]').forEach(el => { if (el.textContent === 'z paragonu') el.textContent = 'ręcznie'; });
     paragonEl('paragon-panel').classList.add('hidden');
 }
 
@@ -206,13 +208,22 @@ async function odczytajParagon(plik) {
 
 function pokazWynikParagonu(tekst) {
     const odczyt = rozbierzParagon(tekst);
-    Object.assign(paragon, { aktywny: true, tekst, suma: odczyt.suma, pozycje: odczyt.pozycje.map(p => ({ ...p, kategoria: '' })) });
+    Object.assign(paragon, { aktywny: true, tekst, suma: odczyt.suma, data: odczyt.data, pozycje: odczyt.pozycje.map(p => ({ ...p, kategoria: '' })) });
     paragonEl('paragon-tekst').textContent = tekst;
 
     // Suma i data z paragonu trafiają do formularza jak wpisane ręcznie — szybki wpis ich nie nadpisze.
     const kwota = odczyt.suma ?? sumaPozycjiParagonu();
-    if (kwota > 0) { document.getElementById('tx-amount').value = kwota.toFixed(2); szybkiWpis.reczne.add('kwota'); }
-    if (odczyt.data) { document.getElementById('tx-date').value = odczyt.data; szybkiWpis.reczne.add('data'); }
+    const znacznik = klucz => document.querySelector(`[data-wpis-znacznik="${klucz}"]`);
+    if (kwota > 0) {
+        document.getElementById('tx-amount').value = kwota.toFixed(2);
+        szybkiWpis.reczne.add('kwota');
+        znacznik('kwota').textContent = 'z paragonu';
+    }
+    if (odczyt.data) {
+        document.getElementById('tx-date').value = odczyt.data;
+        szybkiWpis.reczne.add('data');
+        znacznik('data').textContent = 'z paragonu';
+    }
     podsumujWpis();  // belka panelu: „Zapisze: …” zamiast „Brakuje: kwoty”
 
     pokazKrokParagonu('wynik');
@@ -223,36 +234,96 @@ function sumaPozycjiParagonu() {
     return paragon.pozycje.reduce((s, p) => s + Math.round(Number(p.kwota) * 100), 0) / 100;
 }
 
+function kategoriaSklepu() {
+    return document.getElementById('tx-category').value;
+}
+
+// Jedna pozycja = jeden wiersz (nazwa i kwota edytowalne w miejscu), pod spodem etykieta kategorii.
+// Pozycja bez własnej kategorii idzie na kategorię całej transakcji — etykieta przerywana.
 function rysujParagon() {
-    const kategorieWydatkow = categories.filter(c => c.type === 'expense' && !c.is_system_category);
-    const rozbij = paragon.tryb === 'rozbij';
+    const pozycje = paragon.tryb === 'rozbij';
+    const data = paragon.data ? paragon.data.split('-').reverse().slice(0, 2).join('.') : '';
+    paragonEl('paragon-data').textContent = data;
     paragonEl('paragon-pozycje').innerHTML = paragon.pozycje.map((p, i) => `
-        <li class="flex flex-wrap items-center gap-2 py-2 border-b border-slate-200" data-i="${i}">
-            <input type="text" data-pole="nazwa" value="${escapeHtml(p.nazwa)}" maxlength="100" aria-label="Nazwa pozycji"
-                class="flex-1 min-w-[10rem] p-2 border border-slate-300 rounded-lg text-sm bg-white">
-            <input type="number" data-pole="kwota" value="${Number(p.kwota).toFixed(2)}" step="0.01" min="0" aria-label="Kwota pozycji"
-                class="w-24 p-2 border border-slate-300 rounded-lg text-sm bg-white text-right tabular-nums">
-            ${rozbij ? `<select data-pole="kategoria" aria-label="Kategoria pozycji" class="flex-1 min-w-[10rem] p-2 border border-slate-300 rounded-lg text-sm bg-white">
-                <option value="">jak cała transakcja</option>
-                ${kategorieWydatkow.map(c => `<option value="${escapeHtml(c.name)}" ${c.name === p.kategoria ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
-            </select>` : ''}
-            <button type="button" data-akcja="usun" aria-label="Usuń pozycję" class="px-2 text-slate-400 hover:text-rose-600">✕</button>
-        </li>`).join('') || '<li class="py-2 text-slate-500">Nie rozpoznano pozycji. Dodaj je ręcznie albo spróbuj wyraźniejszego zdjęcia.</li>';
+        <li data-i="${i}">
+            <div class="paragon-wiersz">
+                <input type="text" data-pole="nazwa" value="${escapeHtml(p.nazwa)}" maxlength="100" aria-label="Nazwa pozycji" placeholder="nazwa">
+                <input type="number" data-pole="kwota" value="${Number(p.kwota).toFixed(2)}" step="0.01" min="0" inputmode="decimal" aria-label="Kwota pozycji">
+                <button type="button" data-akcja="usun" aria-label="Usuń pozycję">✕</button>
+            </div>
+            ${pozycje ? `<button type="button" data-akcja="kategoria" class="paragon-kat${p.kategoria ? '' : ' paragon-kat-sklep'}">${escapeHtml(p.kategoria || kategoriaSklepu() || 'wybierz kategorię')}</button>` : ''}
+        </li>`).join('') || '<li class="paragon-pusto">Nie rozpoznano pozycji. Dodaj je ręcznie albo spróbuj wyraźniejszego zdjęcia.</li>';
+    paragonEl('paragon-legenda').classList.toggle('hidden', !pozycje || !paragon.pozycje.length);
     podsumujParagon();
 }
 
 function podsumujParagon() {
+    const grosze = v => Math.round(Number(v) * 100);
     const suma = sumaPozycjiParagonu();
-    const kwota = Number(document.getElementById('tx-amount').value) || 0;
-    const czesci = [`Pozycje: ${formatKwota(suma)} PLN`];
-    if (paragon.suma != null) czesci.push(`suma z paragonu: ${formatKwota(paragon.suma)} PLN`);
-    let uwaga = '';
-    if (paragon.tryb === 'rozbij' && Math.round(suma * 100) > Math.round(kwota * 100)) {
-        uwaga = ' Suma pozycji jest większa niż kwota transakcji — popraw pozycje albo kwotę.';
-    } else if (paragon.tryb === 'rozbij' && Math.round(suma * 100) < Math.round(kwota * 100)) {
-        uwaga = ' Brakująca część zostanie w kategorii całej transakcji.';
+    const el = paragonEl('paragon-suma');
+    let opis = `Pozycje ${formatKwota(suma)}`;
+    let stan = '', klasa = '';
+    if (paragon.suma != null) {
+        opis += ` · paragon ${formatKwota(paragon.suma)}`;
+        const roznica = grosze(paragon.suma) - grosze(suma);
+        if (roznica === 0) { stan = '✓ zgadza się'; klasa = 'paragon-ok'; }
+        else { stan = `różnica ${formatKwota(Math.abs(roznica) / 100)}`; klasa = 'paragon-blad'; }
+    } else {
+        stan = 'suma paragonu nieodczytana';
     }
-    paragonEl('paragon-suma').textContent = czesci.join(', ') + '.' + uwaga;
+    const kwota = Number(document.getElementById('tx-amount').value) || 0;
+    if (paragon.tryb === 'rozbij' && grosze(suma) > grosze(kwota)) {
+        stan = 'pozycje większe niż kwota transakcji'; klasa = 'paragon-blad';
+    }
+    el.innerHTML = `<span>${escapeHtml(opis)}</span><b class="${klasa}">${escapeHtml(stan)}</b>`;
+}
+
+// --- Wybór kategorii pozycji: lista od dołu ekranu ---
+
+let paragonWybierana = null;  // indeks pozycji, której kategorię zmieniamy
+
+function otworzWyborKategorii(i) {
+    paragonWybierana = i;
+    const p = paragon.pozycje[i];
+    paragonEl('paragon-wybor-pozycja').textContent = `${p.nazwa} · ${formatKwota(Number(p.kwota))}`;
+    const opcja = (wartosc, etykieta) => `<li><button type="button" data-kategoria="${escapeHtml(wartosc)}"
+        class="${p.kategoria === wartosc ? 'paragon-akt' : ''}">${escapeHtml(etykieta)}</button></li>`;
+    paragonEl('paragon-wybor-lista').innerHTML =
+        opcja('', `jak cała transakcja${kategoriaSklepu() ? ` (${kategoriaSklepu()})` : ''}`)
+        + categories.filter(c => c.type === 'expense' && !c.is_system_category).map(c => opcja(c.name, c.name)).join('');
+    paragonEl('paragon-nowa-kat-nazwa').value = '';
+    paragonEl('paragon-wybor').classList.remove('hidden');
+}
+
+function zamknijWyborKategorii() {
+    paragonWybierana = null;
+    paragonEl('paragon-wybor').classList.add('hidden');
+}
+
+function wybierzKategoriePozycji(nazwa) {
+    if (paragon.pozycje[paragonWybierana]) paragon.pozycje[paragonWybierana].kategoria = nazwa;
+    zamknijWyborKategorii();
+    rysujParagon();
+}
+
+async function dodajKategorieZParagonu(e) {
+    e.preventDefault();
+    const nazwa = paragonEl('paragon-nowa-kat-nazwa').value.trim();
+    if (!nazwa) return;
+    try {
+        const r = await fetch('/api/categories', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: nazwa, type: 'expense' }),
+        });
+        const wynik = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(wynik.error || 'Nie udało się dodać kategorii.');
+        categories.push(wynik);
+        updateCategorySelects();
+        wybierzKategoriePozycji(wynik.name);
+        showToast(`Dodano kategorię: ${wynik.name}`, 'success');
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
 }
 
 /** Podziały do wysłania z transakcją; [] gdy paragon nieaktywny albo tryb „kategoria sklepu”. */
@@ -269,6 +340,14 @@ function podzialyParagonuDoZapisu(kategoriaSklepu, kwotaTransakcji) {
 function initParagon() {
     const panel = paragonEl('paragon-panel');
     if (!panel) return;
+    // Na komputerze rząd skrótów jest ukryty (@ i > są na klawiaturze) — zostaje w nim sam paragon.
+    const skroty = document.getElementById('tx-quick-tokens');
+    if (!ekranDotykowy()) {
+        skroty.classList.remove('hidden');
+        skroty.classList.add('flex');
+        skroty.querySelectorAll('[data-znacznik]').forEach(b => b.classList.add('hidden'));
+        paragonEl('paragon-btn').classList.remove('flex-1');
+    }
     paragonEl('paragon-btn').addEventListener('click', otworzParagon);
     paragonEl('paragon-zgoda-tak').addEventListener('click', () => ustawAlfeParagonow(true));
     paragonEl('paragon-wylacz').addEventListener('click', () => ustawAlfeParagonow(false));
@@ -277,12 +356,15 @@ function initParagon() {
     paragonEl('paragon-dodaj').addEventListener('click', () => {
         paragon.pozycje.push({ nazwa: '', kwota: 0, kategoria: '' });
         rysujParagon();
+        paragonEl('paragon-pozycje').lastElementChild?.querySelector('input')?.focus();
     });
     panel.querySelectorAll('input[name="paragon-tryb"]').forEach(r => r.addEventListener('change', () => {
         paragon.tryb = r.value;
         rysujParagon();
     }));
     document.getElementById('tx-amount').addEventListener('input', () => { if (paragon.aktywny) podsumujParagon(); });
+    // Etykiety „jak cała transakcja” pokazują kategorię transakcji — idą za jej zmianą.
+    document.getElementById('tx-category').addEventListener('change', () => { if (paragon.aktywny) rysujParagon(); });
 
     const lista = paragonEl('paragon-pozycje');
     lista.addEventListener('input', e => {
@@ -293,10 +375,21 @@ function initParagon() {
         podsumujParagon();
     });
     lista.addEventListener('click', e => {
-        if (e.target.dataset.akcja !== 'usun') return;
-        paragon.pozycje.splice(Number(e.target.closest('li').dataset.i), 1);
+        const przycisk = e.target.closest('[data-akcja]');
+        if (!przycisk) return;
+        const i = Number(przycisk.closest('li').dataset.i);
+        if (przycisk.dataset.akcja === 'kategoria') return otworzWyborKategorii(i);
+        paragon.pozycje.splice(i, 1);
         rysujParagon();
     });
+
+    const wybor = paragonEl('paragon-wybor');
+    wybor.querySelectorAll('[data-paragon-wybor-zamknij]').forEach(b => b.addEventListener('click', zamknijWyborKategorii));
+    paragonEl('paragon-wybor-lista').addEventListener('click', e => {
+        const b = e.target.closest('[data-kategoria]');
+        if (b) wybierzKategoriePozycji(b.dataset.kategoria);
+    });
+    paragonEl('paragon-nowa-kat').addEventListener('submit', dodajKategorieZParagonu);
 }
 
 if (typeof document !== 'undefined' && document.getElementById('paragon-panel')) initParagon();

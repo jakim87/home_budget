@@ -320,6 +320,23 @@
                                         <button type="button" id="paragon-probka-anuluj" class="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg">Anuluj</button>
                                     </div>
                                 </div>
+                                <button type="button" id="paragon-oznacz-btn" class="hidden self-start text-sm text-blue-700 underline">Oznacz elementy do nauki odczytu…</button>
+                                <!-- Narzędzie oznaczania (włączane /?oznaczanie=1): plik zapisuje się na urządzeniu, nic nie idzie na serwer. -->
+                                <div id="paragon-oznacz" class="hidden paragon-probka">
+                                    <p>Wybierz, co zaznaczasz, i przeciągnij palcem prostokąt na zdjęciu. Pod spodem popraw wartość tak, jak jest na paragonie (pozycja: nazwa i kwota do zapłaty po rabacie). Linie wrażliwe i wszystko pod sumą są zamalowane. Plik zostaje na tym urządzeniu.</p>
+                                    <div id="paragon-oznacz-etykiety" class="paragon-przelacznik" role="radiogroup" aria-label="Co zaznaczasz">
+                                        <label><input type="radio" name="paragon-oznacz-etykieta" value="sklep" class="sr-only">Sklep</label>
+                                        <label><input type="radio" name="paragon-oznacz-etykieta" value="data" class="sr-only">Data</label>
+                                        <label><input type="radio" name="paragon-oznacz-etykieta" value="pozycja" class="sr-only" checked>Pozycja</label>
+                                        <label><input type="radio" name="paragon-oznacz-etykieta" value="suma" class="sr-only">Suma</label>
+                                    </div>
+                                    <canvas id="paragon-oznacz-plotno" class="paragon-oznacz-plotno" aria-label="Zdjęcie paragonu do oznaczania"></canvas>
+                                    <ol id="paragon-oznacz-lista" class="paragon-oznacz-lista"></ol>
+                                    <div class="flex gap-2">
+                                        <button type="button" id="paragon-oznacz-pobierz" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">Pobierz plik</button>
+                                        <button type="button" id="paragon-oznacz-zamknij" class="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg">Zamknij</button>
+                                    </div>
+                                </div>
                                 <details class="text-xs text-slate-500">
                                     <summary class="cursor-pointer">Odczytany tekst</summary>
                                     <pre id="paragon-tekst" class="whitespace-pre-wrap mt-1"></pre>

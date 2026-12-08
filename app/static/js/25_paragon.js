@@ -177,8 +177,54 @@ function zamalowanieProbki(linie, wysokosc) {
         .map(l => ({ y: Math.max(0, l.bbox.y0 - margines), h: l.bbox.y1 - l.bbox.y0 + 2 * margines }));
     const podSuma = linie[iSuma].bbox.y1 + margines;
     obszary.push({ y: podSuma, h: Math.max(0, wysokosc - podSuma) });
-    const tekst = doSumy.filter(l => !RE_PARAGON_ZAMALUJ.test(l.text)).map(l => l.text.trim()).join('\n');
-    return { obszary, tekst };
+    const bezpieczne = doSumy.filter(l => !RE_PARAGON_ZAMALUJ.test(l.text));
+    return { obszary, tekst: bezpieczne.map(l => l.text.trim()).join('\n'), linie: bezpieczne };
+}
+
+// --- Oznaczanie paragonu do nauki odczytu (narzędzie, plik zostaje u użytkownika) ---
+
+const PARAGON_ETYKIETY = { sklep: 'Sklep', data: 'Data', pozycja: 'Pozycja', suma: 'Suma' };
+
+/** Słowa z OCR, których środek leży w ramce {x, y, w, h} — podpowiedź wartości oznaczenia. */
+function tekstWRamce(linie, r) {
+    const wRamce = s => {
+        const cx = (s.bbox.x0 + s.bbox.x1) / 2, cy = (s.bbox.y0 + s.bbox.y1) / 2;
+        return cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h;
+    };
+    return linie.map(l => (l.words || []).filter(wRamce).map(s => s.text).join(' ')).filter(Boolean).join(' ');
+}
+
+/** Ostatnia kwota w tekście, w groszach („MLEKO 2 x3,49 6,98 C” → 698), albo null. */
+function kwotaOznaczenia(tekst) {
+    const m = [...String(tekst || '').matchAll(new RegExp(PARAGON_K, 'g'))].pop();
+    return m ? Math.round(paragonKwota(m[0]) * 100) : null;
+}
+
+/**
+ * Oznaczenia użytkownika [{etykieta, wartosc}] kontra odczyt z rozbierzParagon →
+ * { pozycje: {trafione, wszystkie, nadmiarowe, chybione: [oznaczenia]}, suma, data }.
+ * Pozycje porównywane po kwocie (każda kwota odczytu liczy się raz); suma i data:
+ * true/false, null gdy nieoznaczone.
+ */
+function ocenOdczyt(oznaczenia, odczyt) {
+    const odczytane = odczyt.pozycje.map(p => Math.round(p.kwota * 100));
+    const chybione = [];
+    let wszystkie = 0;
+    for (const o of oznaczenia.filter(o => o.etykieta === 'pozycja')) {
+        const k = kwotaOznaczenia(o.wartosc);
+        if (k == null) continue;
+        wszystkie++;
+        const i = odczytane.indexOf(k);
+        if (i >= 0) odczytane.splice(i, 1);
+        else chybione.push(o);
+    }
+    const suma = kwotaOznaczenia(oznaczenia.find(o => o.etykieta === 'suma')?.wartosc);
+    const data = rozbierzParagon(oznaczenia.find(o => o.etykieta === 'data')?.wartosc || '').data;
+    return {
+        pozycje: { trafione: wszystkie - chybione.length, wszystkie, nadmiarowe: odczytane.length, chybione },
+        suma: suma == null ? null : odczyt.suma != null && Math.round(odczyt.suma * 100) === suma,
+        data: data == null ? null : data === odczyt.data,
+    };
 }
 
 // --- Panel w formularzu transakcji ---
@@ -202,6 +248,7 @@ function zamknijParagon() {
     Object.assign(paragon, { aktywny: false, pozycje: [], suma: null, data: null, tekst: '', zdjecie: null, linie: [] });
     paragonEl('paragon-plik').value = '';
     paragonEl('paragon-probka').classList.add('hidden');
+    paragonEl('paragon-oznacz').classList.add('hidden');
     // Kwota i data zostają w formularzu, ale już nie „z paragonu”.
     document.querySelectorAll('[data-wpis-znacznik]').forEach(el => { if (el.textContent === 'z paragonu') el.textContent = 'ręcznie'; });
     paragonEl('paragon-panel').classList.add('hidden');
@@ -456,6 +503,7 @@ function pokazWynikParagonu(tekst) {
     const odczyt = rozbierzParagon(tekst);
     Object.assign(paragon, { aktywny: true, tekst, suma: odczyt.suma, data: odczyt.data, pozycje: zastosujPamiec(odczyt.pozycje.map(p => ({ ...p, kategoria: '' })), paragon.pamiec, categories.map(c => c.name)) });
     paragonEl('paragon-probka').classList.add('hidden');
+    paragonEl('paragon-oznacz').classList.add('hidden');
     paragonEl('paragon-probka-btn').classList.toggle('hidden', !paragonProbki);
     paragonEl('paragon-tekst').textContent = tekst;
 
@@ -616,21 +664,27 @@ async function zapiszPamiecParagonu() {
 
 let paragonProbka = null;  // { canvas, tekst } przygotowanej próbki
 
-function przygotujProbke() {
+/** Zdjęcie z OCR z zamalowanymi liniami wrażliwymi → { canvas, tekst, linie } albo null (z komunikatem). */
+function zamalowaneZdjecie() {
     const zr = paragon.zdjecie;
     const zamalowanie = zr && zamalowanieProbki(paragon.linie, zr.height);
     if (!zamalowanie) {
-        showToast('Nie widzę na zdjęciu linii z sumą, więc nie umiem bezpiecznie zamalować końca paragonu. Próbki z tego zdjęcia nie wyślę.', 'error');
-        return;
+        showToast('Nie widzę na zdjęciu linii z sumą, więc nie umiem bezpiecznie zamalować końca paragonu. Z tego zdjęcia nie przygotuję próbki.', 'error');
+        return null;
     }
-    const c = document.createElement('canvas');
-    c.width = zr.width;
-    c.height = zr.height;
+    const c = nowyCanvas(zr.width, zr.height);
     const ctx = c.getContext('2d');
     ctx.drawImage(zr, 0, 0);
     ctx.fillStyle = '#000';
     zamalowanie.obszary.forEach(o => ctx.fillRect(0, o.y, c.width, o.h));
-    paragonProbka = { canvas: c, tekst: zamalowanie.tekst };
+    return { canvas: c, tekst: zamalowanie.tekst, linie: zamalowanie.linie };
+}
+
+function przygotujProbke() {
+    const z = zamalowaneZdjecie();
+    if (!z) return;
+    const c = z.canvas;
+    paragonProbka = { canvas: c, tekst: z.tekst };
     paragonEl('paragon-probka-podglad').src = c.toDataURL('image/jpeg', 0.6);
     paragonEl('paragon-probka').classList.remove('hidden');
     paragonEl('paragon-probka').scrollIntoView({ block: 'nearest' });
@@ -671,6 +725,114 @@ async function usunProbki() {
     } catch (err) {
         showToast(err.message, 'error');
     }
+}
+
+// --- Oznaczanie elementów paragonu (narzędzie do nauki odczytu) ---
+// Włączane raz adresem /?oznaczanie=1 (pamięta przeglądarka). Plik zostaje na urządzeniu —
+// nic nie idzie na serwer, więc polityka prywatności się nie zmienia. Pliki mierzy
+// `npm run zmierz-paragony -- <folder>`.
+
+const oznaczanie = { zdjecie: null, linie: [], tekst: '', etykieta: 'pozycja', ramki: [], rysowana: null };
+const OZNACZANIE_KOLORY = { sklep: PALETA.sliwka, data: PALETA.szalwia, pozycja: PALETA.lupek, suma: PALETA.ochra };
+
+function otworzOznaczanie() {
+    const z = zamalowaneZdjecie();
+    if (!z) return;
+    Object.assign(oznaczanie, { zdjecie: z.canvas, linie: z.linie, tekst: z.tekst, ramki: [], rysowana: null });
+    const plotno = paragonEl('paragon-oznacz-plotno');
+    plotno.width = z.canvas.width;
+    plotno.height = z.canvas.height;
+    paragonEl('paragon-oznacz').classList.remove('hidden');
+    rysujOznaczanie();
+    paragonEl('paragon-oznacz').scrollIntoView({ block: 'nearest' });
+}
+
+function rysujOznaczanie() {
+    const plotno = paragonEl('paragon-oznacz-plotno');
+    const ctx = plotno.getContext('2d');
+    ctx.drawImage(oznaczanie.zdjecie, 0, 0);
+    const skala = plotno.width / 300;  // płótno 1200 px pokazane w ok. 350 px — kreski i numery muszą być grube
+    ctx.lineWidth = 2 * skala;
+    ctx.font = `bold ${Math.round(10 * skala)}px sans-serif`;
+    [...oznaczanie.ramki, oznaczanie.rysowana].filter(Boolean).forEach((r, i) => {
+        ctx.strokeStyle = ctx.fillStyle = OZNACZANIE_KOLORY[r.etykieta];
+        ctx.strokeRect(r.x, r.y, r.w, r.h);
+        if (r !== oznaczanie.rysowana) ctx.fillText(String(i + 1), r.x + 2 * skala, r.y + 11 * skala);
+    });
+    paragonEl('paragon-oznacz-lista').innerHTML = oznaczanie.ramki.map((r, i) => `
+        <li data-i="${i}">
+            <span class="paragon-oznacz-etykieta" style="background:${OZNACZANIE_KOLORY[r.etykieta]}">${i + 1}. ${PARAGON_ETYKIETY[r.etykieta]}</span>
+            <input type="text" value="${escapeHtml(r.wartosc)}" aria-label="Poprawna wartość: ${PARAGON_ETYKIETY[r.etykieta]} ${i + 1}">
+            <button type="button" aria-label="Usuń oznaczenie ${i + 1}">✕</button>
+        </li>`).join('');
+}
+
+/** Punkt dotyku w pikselach zdjęcia (płótno jest pomniejszone przez CSS). */
+function punktNaZdjeciu(e) {
+    const plotno = paragonEl('paragon-oznacz-plotno');
+    const r = plotno.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * plotno.width / r.width, y: (e.clientY - r.top) * plotno.height / r.height };
+}
+
+function pobierzOznaczenia() {
+    const plik = {
+        wersja: 1,
+        utworzono: new Date().toISOString(),
+        zdjecie: oznaczanie.zdjecie.toDataURL('image/jpeg', 0.8),
+        tekst: oznaczanie.tekst,
+        // Linie i słowa z położeniem — narzędzie pomiaru pokaże, co OCR przeczytał w chybionej ramce.
+        linie: oznaczanie.linie.map(l => ({ text: l.text, bbox: l.bbox, words: (l.words || []).map(s => ({ text: s.text, bbox: s.bbox })) })),
+        oznaczenia: oznaczanie.ramki,
+    };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(plik)], { type: 'application/json' }));
+    a.download = `paragon-${plik.utworzono.slice(0, 19).replace(/[T:]/g, '-')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function initOznaczanie() {
+    if (new URLSearchParams(location.search).has('oznaczanie')) localStorage.setItem('paragonOznaczanie', '1');
+    if (localStorage.getItem('paragonOznaczanie') !== '1') return;
+    paragonEl('paragon-oznacz-btn').classList.remove('hidden');
+    paragonEl('paragon-oznacz-btn').addEventListener('click', otworzOznaczanie);
+    paragonEl('paragon-oznacz-zamknij').addEventListener('click', () => paragonEl('paragon-oznacz').classList.add('hidden'));
+    paragonEl('paragon-oznacz-pobierz').addEventListener('click', pobierzOznaczenia);
+    paragonEl('paragon-oznacz-etykiety').addEventListener('change', e => { oznaczanie.etykieta = e.target.value; });
+
+    const plotno = paragonEl('paragon-oznacz-plotno');
+    let start = null;
+    plotno.addEventListener('pointerdown', e => {
+        start = punktNaZdjeciu(e);
+        plotno.setPointerCapture(e.pointerId);
+    });
+    plotno.addEventListener('pointermove', e => {
+        if (!start) return;
+        const p = punktNaZdjeciu(e);
+        oznaczanie.rysowana = { etykieta: oznaczanie.etykieta, x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+        rysujOznaczanie();
+    });
+    plotno.addEventListener('pointerup', () => {
+        const r = oznaczanie.rysowana;
+        start = null;
+        oznaczanie.rysowana = null;
+        if (r && r.w > 10 && r.h > 10) {  // zwykłe dotknięcie to nie ramka
+            const zaokr = { etykieta: r.etykieta, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) };
+            oznaczanie.ramki.push({ ...zaokr, wartosc: tekstWRamce(oznaczanie.linie, zaokr) });
+        }
+        rysujOznaczanie();
+    });
+
+    const lista = paragonEl('paragon-oznacz-lista');
+    lista.addEventListener('input', e => {
+        const r = oznaczanie.ramki[Number(e.target.closest('li').dataset.i)];
+        if (r) r.wartosc = e.target.value;
+    });
+    lista.addEventListener('click', e => {
+        if (!e.target.closest('button')) return;
+        oznaczanie.ramki.splice(Number(e.target.closest('li').dataset.i), 1);
+        rysujOznaczanie();
+    });
 }
 
 /** Podziały do wysłania z transakcją; [] gdy paragon nieaktywny albo tryb „kategoria sklepu”. */
@@ -747,6 +909,7 @@ function initParagon() {
     paragonEl('paragon-probka-wyslij').addEventListener('click', wyslijProbke);
     paragonEl('paragon-probka-anuluj').addEventListener('click', () => paragonEl('paragon-probka').classList.add('hidden'));
     paragonEl('paragon-probki-usun').addEventListener('click', usunProbki);
+    initOznaczanie();
 }
 
 if (typeof document !== 'undefined' && document.getElementById('paragon-panel')) initParagon();

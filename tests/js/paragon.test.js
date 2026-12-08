@@ -213,7 +213,7 @@ describe('zamalowanieProbki', () => {
             linia('SUMA PLN 6,98', 190),
             linia('Karta **** 1234', 220),
         ];
-        expect(zamalowanieProbki(linie, 400)).toEqual({
+        expect(zamalowanieProbki(linie, 400)).toMatchObject({
             obszary: [{ y: 126, h: 28 }, { y: 214, h: 186 }],
             tekst: 'PARAGON FISKALNY\nMLEKO 2 x3,49 6,98 C\nSUMA PLN 6,98',
         });
@@ -226,6 +226,48 @@ describe('zamalowanieProbki', () => {
 
     it('bez sumy nie przygotowuje próbki', () => {
         expect(zamalowanieProbki([linia('MLEKO 6,98 C', 10)], 100)).toBeNull();
+    });
+});
+
+describe('oznaczanie paragonu do nauki', () => {
+    const slowo = (text, x0, y0) => ({ text, bbox: { x0, y0, x1: x0 + 40, y1: y0 + 20 } });
+
+    it('tekstWRamce bierze słowa, których środek leży w ramce, także z dwóch linii', () => {
+        const linie = [
+            { words: [slowo('BANANY', 10, 100), slowo('LUZ', 60, 100)] },
+            { words: [slowo('4,52', 300, 130), slowo('C', 350, 130)] },
+            { words: [slowo('SUMA', 10, 200)] },
+        ];
+        expect(tekstWRamce(linie, { x: 0, y: 95, w: 340, h: 60 })).toBe('BANANY LUZ 4,52');
+        expect(tekstWRamce(linie, { x: 0, y: 0, w: 10, h: 10 })).toBe('');
+    });
+
+    it('kwotaOznaczenia bierze ostatnią kwotę w groszach', () => {
+        expect(kwotaOznaczenia('MLEKO 2 x3,49 6,98 C')).toBe(698);
+        expect(kwotaOznaczenia('SUMA PLN 26,48')).toBe(2648);
+        expect(kwotaOznaczenia('ALDI')).toBeNull();
+    });
+
+    it('ocenOdczyt liczy trafione kwoty pozycji, każdą kwotę odczytu raz', () => {
+        const oznaczenia = [
+            { etykieta: 'pozycja', wartosc: 'MLEKO 3,49' },
+            { etykieta: 'pozycja', wartosc: 'MLEKO 3,49' },
+            { etykieta: 'pozycja', wartosc: 'CHLEB 4,99' },
+            { etykieta: 'sklep', wartosc: 'ALDI' },
+            { etykieta: 'suma', wartosc: 'SUMA PLN 11,97' },
+            { etykieta: 'data', wartosc: '14.11.2026' },
+        ];
+        const odczyt = { pozycje: [{ nazwa: 'MLEKO', kwota: 3.49 }, { nazwa: 'CHLEB', kwota: 4.99 }, { nazwa: 'X', kwota: 1 }], suma: 11.97, data: '2026-11-14' };
+        const o = ocenOdczyt(oznaczenia, odczyt);
+        expect(o.pozycje).toMatchObject({ trafione: 2, wszystkie: 3, nadmiarowe: 1 });
+        expect(o.pozycje.chybione).toEqual([oznaczenia[1]]);
+        expect(o.suma).toBe(true);
+        expect(o.data).toBe(true);
+    });
+
+    it('ocenOdczyt: brak odczytanej sumy to błąd, brak oznaczenia to „nie mierzono”', () => {
+        expect(ocenOdczyt([{ etykieta: 'suma', wartosc: '5,00' }], { pozycje: [], suma: null, data: null }).suma).toBe(false);
+        expect(ocenOdczyt([], { pozycje: [], suma: 5, data: '2026-01-01' })).toMatchObject({ suma: null, data: null });
     });
 });
 

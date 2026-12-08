@@ -86,6 +86,49 @@ describe('rozbierzParagon', () => {
         expect(p.suma).toBe(12.48);
     });
 
+    // Prawdziwy odczyt zdjęcia z ręki (Leroy Merlin): kod produktu przed nazwą, ilość i cena
+    // w drugiej linii, „A” przeczytane jako „ż”, „7,495” zamiast „7,49”.
+    const LEROY = `ar wydr. 328220/' 13%
+PARAGON FISKALNY
+88042334 ZAWÓR KUL 1/2" W/Z MROZODODP NA
+|        1       *      15,49 15,49 ż
+62582858 4 ŚRUBA iEB EKĄTN.STAL OLCYNK 6
+1      *      7,495 7,49 ż
+sprzed. opod. PTU A                       2,9
+SUMA PTU                                   4,30
+”    SUMA  PLN                       22, 98
+,                                   22,98
+|    karta                                    22 98`;
+
+    it('czyta układ dwuliniowy z kodem produktu przed nazwą (kod to nie numer karty)', () => {
+        const p = rozbierzParagon(LEROY);
+        expect(p.pozycje).toEqual([
+            { nazwa: 'ZAWÓR KUL 1/2" W/Z MROZODODP NA', kwota: 15.49 },
+            { nazwa: '4 ŚRUBA iEB EKĄTN.STAL OLCYNK 6', kwota: 7.49 },
+        ]);
+        expect(p.suma).toBe(22.98);
+    });
+
+    it('druga linia pozycji bez liter nie staje się nazwą', () => {
+        const p = rozbierzParagon('PARAGON FISKALNY\n82582858 ŚRUBA OCYNK\n1    4    7,49 7,49\nSUMA PLN 7,49');
+        expect(p.pozycje).toEqual([{ nazwa: 'ŚRUBA OCYNK', kwota: 7.49 }]);
+    });
+
+    it('nie bierze „SUMA PTU” za sumę paragonu', () => {
+        expect(rozbierzParagon('PARAGON FISKALNY\nSUMA PTU 4,30').suma).toBeNull();
+        expect(rozbierzParagon('PARAGON FISKALNY\nsuMA PLN | s 40,82').suma).toBe(40.82);
+    });
+
+    it('przekręconą sumę poprawia płatność kartą zgodna z pozycjami', () => {
+        const p = rozbierzParagon('PARAGON FISKALNY\nKAWA 1 x 39,99 39,99 A\nWODA 1 x 0,83 0,83 A\nSUMA PLN 49,82\nKarta 40,82');
+        expect(p.suma).toBe(40.82);
+    });
+
+    it('bez zgodności z pozycjami wygrywa „SUMA PLN”, gdy płatności jej nie przegłosują', () => {
+        expect(rozbierzParagon('PARAGON FISKALNY\nKAWA 1 x 9,99 9,99 A\nSUMA PLN 22,98\nKarta 22,58').suma).toBe(22.98);
+        expect(rozbierzParagon('PARAGON FISKALNY\nKAWA 1 x 9,99 9,99 A\nSUMA PLN 22,58\nKarta 22,98\nWpłacono 22,98').suma).toBe(22.98);
+    });
+
     it('pusty tekst nie wywraca odczytu', () => {
         expect(rozbierzParagon('')).toEqual({ pozycje: [], suma: null, data: null });
     });
@@ -183,5 +226,45 @@ describe('zamalowanieProbki', () => {
 
     it('bez sumy nie przygotowuje próbki', () => {
         expect(zamalowanieProbki([linia('MLEKO 6,98 C', 10)], 100)).toBeNull();
+    });
+});
+
+describe('przygotowanie zdjęcia', () => {
+    it('ramkaParagonu znajduje jasny paragon na ciemnym tle', () => {
+        const w = 100, h = 100, g = new Float32Array(w * h).fill(60);
+        for (let y = 10; y < 90; y++) for (let x = 30; x < 70; x++) g[y * w + x] = 230;
+        const r = ramkaParagonu(g, w, h);
+        // margines 2% z każdej strony
+        expect(r).toEqual({ x: 28, y: 8, w: 44, h: 84 });
+    });
+
+    it('ramkaParagonu zwraca null, gdy nie ma czego wycinać', () => {
+        expect(ramkaParagonu(new Float32Array(100 * 100).fill(60), 100, 100)).toBeNull();
+    });
+
+    it('wyrownajOswietlenie: papier w cieniu staje się biały, tekst czarny', () => {
+        // lewa połowa w świetle (papier 220, tekst 40), prawa w cieniu (papier 110, tekst 20);
+        // co dziesiąty piksel to tekst
+        const n = 700, g = new Float32Array(n), tlo = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+            const cien = i >= n / 2;
+            tlo[i] = cien ? 110 : 220;
+            g[i] = i % 10 === 3 ? (cien ? 20 : 40) : tlo[i];
+        }
+        const out = wyrownajOswietlenie(g, tlo);
+        expect(out[0]).toBe(1);          // papier w świetle
+        expect(out[n - 1]).toBe(1);      // papier w cieniu — tak samo biały
+        expect(out[3]).toBeLessThan(0.1);
+        expect(out[n - 7]).toBeLessThan(0.1);
+    });
+
+    it('lepszyOdczyt woli odczyt spójny z sumą, potem z sumą, potem dłuższy', () => {
+        const spojny = { pozycje: [{ nazwa: 'A', kwota: 1.1 }, { nazwa: 'B', kwota: 2.2 }], suma: 3.3 };
+        const dluzszy = { pozycje: [{ nazwa: 'A', kwota: 1 }, { nazwa: 'B', kwota: 2 }, { nazwa: 'C', kwota: 3 }], suma: 9 };
+        const bezSumy = { pozycje: [{ nazwa: 'A', kwota: 1 }, { nazwa: 'B', kwota: 2 }, { nazwa: 'C', kwota: 3 }, { nazwa: 'D', kwota: 4 }], suma: null };
+        expect(paragonZgodny(spojny)).toBe(true);   // 1,10 + 2,20 w groszach, bez błędu float
+        expect(lepszyOdczyt(dluzszy, spojny)).toBe(spojny);
+        expect(lepszyOdczyt(bezSumy, dluzszy)).toBe(dluzszy);
+        expect(paragonZgodny({ pozycje: [], suma: 0 })).toBe(false);
     });
 });

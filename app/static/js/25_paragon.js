@@ -15,14 +15,24 @@ const PARAGON_VENDOR = '/static/vendor/tesseract-7.0.0/';
 const PARAGON_K = String.raw`-?\d{1,5}\s?[.,]\s?\d{2}`;
 // Śmieci, które OCR wstawia między kwoty i przy literze PTU: kropki, myślniki, cudzysłowy, „|”.
 const PARAGON_J = String.raw`[\s\-–.:;,'"|_]`;
-// „MLEKO 2 x3,49 6,98 C”, „1 szt x 4,99 4,99C”, „0,754 kg x 5,99 4,52 C”, po OCR też „2.x3,49 - 6,98: C”
+// „MLEKO 2 x3,49 6,98 C”, „1 szt x 4,99 4,99C”, „0,754 kg x 5,99 4,52 C”, „1 * 15,49 15,49 A”,
+// po OCR też „2.x3,49 - 6,98: C”
 const RE_PARAGON_ILOSC = new RegExp(String.raw`(?:^|\s)\d+(?:[.,]\d{1,3})?[.,:;]?\s*(?:szt\.?|kg|op\.?|l)?\s*[x×*]\s*${PARAGON_K}${PARAGON_J}+(${PARAGON_K})${PARAGON_J}*[A-G]?\W*$`, 'i');
+// Druga linia pozycji bez liter, gdy OCR zgubił „x”/„*” albo literę PTU: „1   4   7,49 7,49”.
+// Bierzemy ostatnią kwotę, a nazwę z poprzedniej linii.
+const RE_PARAGON_BEZ_NAZWY = new RegExp(String.raw`^[^\p{L}]*?(${PARAGON_K})${PARAGON_J}*[A-G]?\W*$`, 'u');
+// Kod produktu przed nazwą („88042334 ZAWÓR KUL…”, Leroy Merlin, Castorama) — to nie numer karty.
+const RE_PARAGON_KOD = /^\d{5,14}\s+(?=.*\p{L})/u;
 // „WODA 2,19 A” — sama wartość i litera stawki PTU
-const RE_PARAGON_WARTOSC = new RegExp(String.raw`(?:^|\s|['"])(${PARAGON_K})${PARAGON_J}*[A-G]\W*$`);
+// Litera PTU po OCR bywa „ż”, „€” albo „4” zamiast „A”/„C”.
+const RE_PARAGON_WARTOSC = new RegExp(String.raw`(?:^|\s|['"])(${PARAGON_K})${PARAGON_J}*[A-GżŻ€]\W*$`);
 const RE_PARAGON_RABAT = new RegExp(String.raw`^\W*(?:rabat|upust|obni|promoc)\D*?(${PARAGON_K})${PARAGON_J}*[A-G]?\W*$`, 'i');
 // Koniec listy pozycji: podsumowanie stawek PTU i suma.
-const RE_PARAGON_KONIEC = /^\W*(sprzeda|suma|ptu|razem|opodatk|sp\.?\s*op)/i;
-const RE_PARAGON_SUMA = new RegExp(String.raw`(?:suma|do\s+zap[lł]aty)[\s.:]*(?:pln)?[\s.:]*(${PARAGON_K})`, 'i');
+const RE_PARAGON_KONIEC = /^\W*(sprzed|suma|ptu|razem|opodatk|sp\.?\s*op)/i;
+// „SUMA PLN 22,98”, po OCR też „suMA PLN | s 40,82” — najwyżej jedna zabłąkana litera, żeby nie złapać „SUMA PTU”.
+const RE_PARAGON_SUMA = new RegExp(String.raw`(?:suma|do\s+zap[lł]aty)[\s.:]*(?:pln)?[\s.:|_'"]*(?:\p{L}[\s.:|_'"]+)?(${PARAGON_K})`, 'iu');
+// Linie rozliczenia płatności — druga, niezależna kopia sumy, gdy OCR przekręci „SUMA PLN”.
+const RE_PARAGON_PLATNOSC = new RegExp(String.raw`^\W*(?:kart|got[oó]w|wp[lł]acono|blik|do\s+zap[lł]aty)[^\n]*?(${PARAGON_K})\W*$`, 'i');
 // Linia z numerem karty, klienta albo NIP-em nie może stać się nazwą pozycji —
 // nazwy pozycji jako jedyne trafiają na serwer.
 const RE_PARAGON_WRAZLIWA = /nip|kart[aye]|klient|\*{3,}|\d{8,}/i;
@@ -36,6 +46,25 @@ function paragonNazwa(tekst) {
 }
 
 /**
+ * Suma paragonu z kilku miejsc: „SUMA PLN” i linie płatności („Karta 22,98”).
+ * Kandydat równy sumie pozycji wygrywa — dwa niezależne odczyty, które się zgadzają, rzadko
+ * są oba błędne. Inaczej najczęstszy kandydat, a przy remisie „SUMA PLN”.
+ */
+function sumaParagonu(tekst, linie, pozycje) {
+    const grosze = v => Math.round(v * 100);
+    const kandydaci = [
+        ...[...tekst.matchAll(new RegExp(RE_PARAGON_SUMA, 'giu'))].map(m => paragonKwota(m[1])),
+        ...linie.map(l => l.match(RE_PARAGON_PLATNOSC)).filter(Boolean).map(m => paragonKwota(m[1])),
+    ].filter(k => k > 0);
+    if (!kandydaci.length) return null;
+    const sumaPozycji = pozycje.reduce((s, p) => s + grosze(p.kwota), 0);
+    const zgodny = kandydaci.find(k => grosze(k) === sumaPozycji);
+    if (zgodny) return zgodny;
+    const ile = k => kandydaci.filter(x => grosze(x) === grosze(k)).length;
+    return kandydaci.reduce((naj, k) => (ile(k) > ile(naj) ? k : naj));
+}
+
+/**
  * Tekst z OCR → { pozycje: [{ nazwa, kwota }], suma, data }.
  * Kwoty pozycji są dodatnie, rabat zmniejsza poprzednią pozycję. Nierozpoznane = null.
  */
@@ -45,8 +74,9 @@ function rozbierzParagon(tekst) {
     const pozycje = [];
     let nazwaZPoprzedniej = '';
 
-    for (const linia of linie.slice(start + 1)) {
-        if (RE_PARAGON_KONIEC.test(linia)) break;
+    for (const surowa of linie.slice(start + 1)) {
+        if (RE_PARAGON_KONIEC.test(surowa)) break;
+        const linia = surowa.replace(RE_PARAGON_KOD, '');
         if (RE_PARAGON_WRAZLIWA.test(linia)) continue;
 
         const rabat = linia.match(RE_PARAGON_RABAT);
@@ -58,23 +88,25 @@ function rozbierzParagon(tekst) {
             continue;
         }
 
-        const m = linia.match(RE_PARAGON_ILOSC) || linia.match(RE_PARAGON_WARTOSC);
+        const m = linia.match(RE_PARAGON_ILOSC) || linia.match(RE_PARAGON_WARTOSC)
+            || (nazwaZPoprzedniej && linia.match(RE_PARAGON_BEZ_NAZWY));
         if (!m) {
             nazwaZPoprzedniej = paragonNazwa(linia);  // nazwa, a ilość i cena w następnej linii
             continue;
         }
-        const nazwa = paragonNazwa(linia.slice(0, m.index)) || nazwaZPoprzedniej;
+        const przed = paragonNazwa(linia.slice(0, m.index));
+        // „1 4 7,49 7,49 A” bez liter to nie nazwa, tylko zgubiona ilość — nazwa jest linię wyżej.
+        const nazwa = (/\p{L}/u.test(przed) ? przed : '') || nazwaZPoprzedniej;
         nazwaZPoprzedniej = '';
         const kwota = paragonKwota(m[1]);
         if (nazwa && kwota > 0) pozycje.push({ nazwa, kwota });
     }
 
-    const suma = (tekst || '').match(RE_PARAGON_SUMA);
     const iso = (tekst || '').match(/\b(20\d\d)[-.\/](\d\d)[-.\/](\d\d)\b/);
     const dmy = (tekst || '').match(/\b(\d\d)[-.\/](\d\d)[-.\/](20\d\d)\b/);
     return {
         pozycje,
-        suma: suma ? paragonKwota(suma[1]) : null,
+        suma: sumaParagonu(tekst || '', linie, pozycje),
         data: iso ? `${iso[1]}-${iso[2]}-${iso[3]}` : dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : null,
     };
 }
@@ -203,26 +235,171 @@ function zaladujTesseract() {
     return tesseractLadowanie;
 }
 
-// Zdjęcie z telefonu (12 Mpx) zmniejszone do szerokości, przy której litery mają
-// ok. 20–30 px — tyle potrzebuje Tesseract; większe tylko spowalnia odczyt.
-async function przygotujZdjecie(plik) {
-    const bmp = await createImageBitmap(plik, { imageOrientation: 'from-image' });
-    const skala = Math.min(1, 2000 / bmp.width);
+// --- Przygotowanie zdjęcia do odczytu ---
+//
+// Tesseract czyta dobrze czarny tekst na białym tle i gubi się na zdjęciu z ręki: tło, palce,
+// cień i zmarszczki papieru zamienia w „litery”, a cały układ linii rozjeżdża się. Dlatego:
+// 1) wycinamy sam paragon (najjaśniejszy prostokąt), 2) skalujemy go do stałej szerokości,
+// 3) wyrównujemy oświetlenie (każdy piksel dzielony przez jasność papieru wokół niego),
+// 4) zamieniamy na czysto czarno-białe przy progu PARAGON_PROGI[0].
+// Funkcje liczące na tablicach (bez canvasa) mają testy w tests/js/paragon.test.js.
+
+// ok. 40 znaków w linii paragonu → litery po ok. 30 px, tyle lubi Tesseract
+const PARAGON_SZEROKOSC = 1200;
+// Drugi próg (jaśniejszy) idzie w ruch tylko, gdy pierwszy odczyt się nie zgadza z sumą.
+const PARAGON_PROGI = [0.6, 0.7];
+
+/** Jasność 0–255 każdego piksela z RGBA. */
+function jasnoscPikseli(rgba) {
+    const g = new Float32Array(rgba.length / 4);
+    for (let i = 0; i < g.length; i++) g[i] = 0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2];
+    return g;
+}
+
+/** Próg Otsu: jasność, która najlepiej dzieli piksele na „ciemne” i „jasne”. */
+function progOtsu(g) {
+    const hist = new Array(256).fill(0);
+    g.forEach(v => hist[Math.min(255, v | 0)]++);
+    let suma = 0;
+    for (let i = 0; i < 256; i++) suma += i * hist[i];
+    let sumaTla = 0, wagaTla = 0, najlepszy = 0, prog = 128;
+    for (let i = 0; i < 256; i++) {
+        wagaTla += hist[i];
+        const wagaReszty = g.length - wagaTla;
+        if (!wagaTla || !wagaReszty) continue;
+        sumaTla += i * hist[i];
+        const roznica = sumaTla / wagaTla - (suma - sumaTla) / wagaReszty;
+        const v = wagaTla * wagaReszty * roznica * roznica;
+        if (v > najlepszy) { najlepszy = v; prog = i; }
+    }
+    return prog;
+}
+
+/**
+ * Prostokąt paragonu na małej kopii zdjęcia: najdłuższy ciąg kolumn, w których ponad połowa
+ * pikseli jest jasna, potem to samo dla wierszy w tych kolumnach. { x, y, w, h } w pikselach
+ * małej kopii, albo null, gdy nic sensownego (wtedy czytamy całe zdjęcie).
+ */
+function ramkaParagonu(g, w, h) {
+    const prog = progOtsu(g);
+    const najdluzszy = (n, udzial) => {
+        let start = -1, najStart = 0, najDl = 0;
+        for (let i = 0; i <= n; i++) {
+            if (i < n && udzial(i) > 0.5) { if (start < 0) start = i; } else if (start >= 0) {
+                if (i - start > najDl) { najDl = i - start; najStart = start; }
+                start = -1;
+            }
+        }
+        return [najStart, najStart + najDl];
+    };
+    const [x0, x1] = najdluzszy(w, x => { let c = 0; for (let y = 0; y < h; y++) c += g[y * w + x] > prog; return c / h; });
+    const [y0, y1] = najdluzszy(h, y => { let c = 0; for (let x = x0; x < x1; x++) c += g[y * w + x] > prog; return c / Math.max(1, x1 - x0); });
+    if (x1 - x0 < w * 0.2 || y1 - y0 < h * 0.2) return null;
+    const m = Math.round(w * 0.02);  // margines, żeby nie uciąć liter przy krawędzi
+    const x = Math.max(0, x0 - m), y = Math.max(0, y0 - m);
+    return { x, y, w: Math.min(w, x1 + m) - x, h: Math.min(h, y1 + m) - y };
+}
+
+/**
+ * Jasność podzielona przez jasność papieru wokół (tło = 90. percentyl w kwadratach `blok`,
+ * rozmyte przez skalowanie) i rozciągnięta tak, że najciemniejsze 2% = czarne.
+ * `tlo` to gotowe tło w pełnym rozmiarze (canvas robi rozmycie szybciej niż pętla). Wynik 0–1.
+ */
+function wyrownajOswietlenie(g, tlo) {
+    const out = new Float32Array(g.length);
+    for (let i = 0; i < g.length; i++) out[i] = Math.min(1, g[i] / Math.max(30, tlo[i]));
+    const probka = Array.from(out.filter((_, i) => i % 7 === 0)).sort((a, b) => a - b);
+    const czern = probka[Math.floor(probka.length * 0.02)] ?? 0;
+    for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(1, (out[i] - czern) / Math.max(0.01, 0.92 - czern)));
+    return out;
+}
+
+/** Jasność papieru w kwadratach blok×blok: 90. percentyl (litery są ciemne, więc ich nie liczy). */
+function jasnoscTla(g, w, h, blok) {
+    const bw = Math.ceil(w / blok), bh = Math.ceil(h / blok);
+    const tlo = new Float32Array(bw * bh);
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+        const v = [];
+        for (let y = by * blok; y < Math.min(h, (by + 1) * blok); y += 2)
+            for (let x = bx * blok; x < Math.min(w, (bx + 1) * blok); x += 2) v.push(g[y * w + x]);
+        v.sort((a, b) => a - b);
+        tlo[by * bw + bx] = v[Math.floor(v.length * 0.9)];
+    }
+    return { tlo, bw, bh };
+}
+
+function nowyCanvas(w, h) {
     const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * skala);
-    c.height = Math.round(bmp.height * skala);
-    const ctx = c.getContext('2d');
-    ctx.filter = 'grayscale(1) contrast(1.3)';  // Safari starszy niż 18 pomija filtr — odczyt i tak działa
-    ctx.drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close?.();
+    c.width = w;
+    c.height = h;
     return c;
 }
+
+/** Zdjęcie → { jasnosc (0–1, po wyrównaniu), w, h }; z tego progujZdjecie robi obraz dla OCR. */
+async function przygotujZdjecie(plik) {
+    const bmp = await createImageBitmap(plik, { imageOrientation: 'from-image' });
+    const mw = 300, mh = Math.round(bmp.height * mw / bmp.width);
+    const mala = nowyCanvas(mw, mh).getContext('2d', { willReadFrequently: true });
+    mala.drawImage(bmp, 0, 0, mw, mh);
+    const r = ramkaParagonu(jasnoscPikseli(mala.getImageData(0, 0, mw, mh).data), mw, mh) || { x: 0, y: 0, w: mw, h: mh };
+    const k = bmp.width / mw;
+    const zrodlo = { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k };
+
+    const w = PARAGON_SZEROKOSC, h = Math.round(zrodlo.h * w / zrodlo.w);
+    const ctx = nowyCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, zrodlo.x, zrodlo.y, zrodlo.w, zrodlo.h, 0, 0, w, h);
+    bmp.close?.();
+    const g = jasnoscPikseli(ctx.getImageData(0, 0, w, h).data);
+
+    // Tło liczone w kwadratach 30 px i rozciągnięte do pełnego rozmiaru z wygładzaniem.
+    const { tlo, bw, bh } = jasnoscTla(g, w, h, 30);
+    const male = nowyCanvas(bw, bh).getContext('2d');
+    const img = male.createImageData(bw, bh);
+    tlo.forEach((v, i) => { img.data.set([v, v, v, 255], 4 * i); });
+    male.putImageData(img, 0, 0);
+    const duze = nowyCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    duze.imageSmoothingQuality = 'high';
+    duze.filter = 'blur(30px)';  // Safari starszy niż 18 pomija filtr — odczyt działa, trochę słabiej
+    duze.drawImage(male.canvas, 0, 0, w, h);
+    const tloPelne = jasnoscPikseli(duze.getImageData(0, 0, w, h).data);
+    return { jasnosc: wyrownajOswietlenie(g, tloPelne), w, h };
+}
+
+/** Czarno-biały canvas dla OCR: jaśniejsze niż `prog` (0–1) = białe. */
+function progujZdjecie(obraz, prog) {
+    const c = nowyCanvas(obraz.w, obraz.h);
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(obraz.w, obraz.h);
+    for (let i = 0; i < obraz.jasnosc.length; i++) {
+        const v = obraz.jasnosc[i] > prog ? 255 : 0;
+        img.data[4 * i] = img.data[4 * i + 1] = img.data[4 * i + 2] = v;
+        img.data[4 * i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+}
+
+/** Czy odczyt jest spójny: suma pozycji równa sumie z paragonu. */
+function paragonZgodny(odczyt) {
+    const grosze = v => Math.round(v * 100);
+    return odczyt.suma != null && odczyt.pozycje.length > 0
+        && odczyt.pozycje.reduce((s, p) => s + grosze(p.kwota), 0) === grosze(odczyt.suma);
+}
+
+/** Lepszy z dwóch odczytów: spójny, potem z sumą, potem z większą liczbą pozycji. */
+function lepszyOdczyt(a, b) {
+    const ocena = o => (paragonZgodny(o) ? 1000 : 0) + (o.suma != null ? 100 : 0) + o.pozycje.length;
+    return ocena(b) > ocena(a) ? b : a;
+}
+
+let paragonDrugiOdczyt = false;
 
 function postepParagonu(m) {
     const opisy = {
         'loading tesseract core': 'Uruchamiam odczyt…',
         'loading language traineddata': 'Pobieram słownik języka polskiego (2,6 MB, tylko za pierwszym razem)…',
-        'recognizing text': 'Czytam paragon…',
+        'recognizing text': paragonDrugiOdczyt ? 'Suma się nie zgadza, czytam jeszcze raz…' : 'Czytam paragon…',
     };
     const opis = opisy[m.status];
     if (opis) paragonEl('paragon-postep-tekst').textContent = `${opis} ${Math.round((m.progress || 0) * 100)}%`;
@@ -232,9 +409,10 @@ async function odczytajParagon(plik) {
     if (!plik) return;
     pokazKrokParagonu('postep');
     paragonEl('paragon-postep-tekst').textContent = 'Przygotowuję zdjęcie…';
+    paragonDrugiOdczyt = false;
     let worker = null;
     try {
-        const [zdjecie, pamiec] = await Promise.all([przygotujZdjecie(plik), pobierzPamiecParagonu(), zaladujTesseract()]);
+        const [obraz, pamiec] = await Promise.all([przygotujZdjecie(plik), pobierzPamiecParagonu(), zaladujTesseract()]);
         const abs = p => new URL(PARAGON_VENDOR + p, location.href).href;
         // shortcut: tylko rdzeń z SIMD — telefon sprzed 2023 r. zobaczy błąd; dołożyć
         // tesseract-core-lstm.wasm.js, jeśli ktoś zgłosi.
@@ -244,15 +422,26 @@ async function odczytajParagon(plik) {
             langPath: abs('').replace(/\/$/, ''),
             logger: postepParagonu,
         });
-        // 4 = jedna kolumna tekstu o różnej wielkości; odstępy zostają, bo dzielą nazwę od kwot.
-        await worker.setParameters({ tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' });
-        // Linie z położeniem (blocks) są potrzebne tylko do zamalowania próbki do nauki.
-        const { data } = await worker.recognize(zdjecie, {}, { text: true, blocks: true });
+        // 6 = jeden blok tekstu: po wycięciu paragonu to dokładnie on; przy 4 Tesseract
+        // potrafił wstawić datę z dołu paragonu między pozycje. Odstępy dzielą nazwę od kwot.
+        await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+        const czytaj = async prog => {
+            const zdjecie = progujZdjecie(obraz, prog);
+            // Linie z położeniem (blocks) są potrzebne tylko do zamalowania próbki do nauki.
+            const { data: ocr } = await worker.recognize(zdjecie, {}, { text: true, blocks: true });
+            const tekst = ocr.text || '';
+            return { zdjecie, tekst, ocr, ...rozbierzParagon(tekst) };
+        };
+        let wynik = await czytaj(PARAGON_PROGI[0]);
+        if (!paragonZgodny(wynik)) {
+            paragonDrugiOdczyt = true;
+            wynik = lepszyOdczyt(wynik, await czytaj(PARAGON_PROGI[1]));
+        }
         Object.assign(paragon, {
-            pamiec, zdjecie,
-            linie: (data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines)),
+            pamiec, zdjecie: wynik.zdjecie,
+            linie: (wynik.ocr.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines)),
         });
-        pokazWynikParagonu(data.text || '');
+        pokazWynikParagonu(wynik.tekst);
     } catch (err) {
         console.error(err);
         showToast('Nie udało się odczytać paragonu: ' + err.message, 'error');
@@ -335,6 +524,19 @@ function podsumujParagon() {
         stan = 'pozycje większe niż kwota transakcji'; klasa = 'paragon-blad';
     }
     el.innerHTML = `<span>${escapeHtml(opis)}</span><b class="${klasa}">${escapeHtml(stan)}</b>`;
+
+    // Rozjazd z sumą paragonu = pewny błąd odczytu: mówimy wprost, co zrobić, i dajemy skrót.
+    const brakuje = paragon.suma != null ? grosze(paragon.suma) - grosze(suma) : 0;
+    const ostrzezenie = paragon.suma == null
+        ? 'Nie odczytałem sumy paragonu. Porównaj kwotę transakcji z paragonem.'
+        : brakuje > 0 ? `Brakuje ${formatKwota(brakuje / 100)} do sumy paragonu: popraw kwotę pozycji albo dopisz brakującą.`
+        : brakuje < 0 ? `Pozycje są o ${formatKwota(-brakuje / 100)} większe niż suma paragonu: popraw kwotę pozycji albo usuń zbędną.`
+        : '';
+    paragonEl('paragon-ostrzezenie').classList.toggle('hidden', !ostrzezenie);
+    paragonEl('paragon-ostrzezenie-tekst').textContent = ostrzezenie;
+    const dopisz = paragonEl('paragon-dopisz-roznice');
+    dopisz.classList.toggle('hidden', !(brakuje > 0));
+    dopisz.textContent = brakuje > 0 ? `+ Dopisz ${formatKwota(brakuje / 100)} jako pozycję` : '';
 }
 
 // --- Wybór kategorii pozycji: lista od dołu ekranu ---
@@ -498,6 +700,11 @@ function initParagon() {
     paragonEl('paragon-wylacz').addEventListener('click', () => ustawAlfeParagonow(false));
     panel.querySelectorAll('[data-paragon-zamknij]').forEach(b => b.addEventListener('click', zamknijParagon));
     paragonEl('paragon-plik').addEventListener('change', e => odczytajParagon(e.target.files[0]));
+    paragonEl('paragon-dopisz-roznice').addEventListener('click', () => {
+        const brakuje = Math.round(paragon.suma * 100) - Math.round(sumaPozycjiParagonu() * 100);
+        if (brakuje > 0) paragon.pozycje.push({ nazwa: 'Pozostałe z paragonu', kwota: brakuje / 100, kategoria: '' });
+        rysujParagon();
+    });
     paragonEl('paragon-dodaj').addEventListener('click', () => {
         paragon.pozycje.push({ nazwa: '', kwota: 0, kategoria: '' });
         rysujParagon();

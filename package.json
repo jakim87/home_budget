@@ -4,7 +4,8 @@
   "description": "Testy modulow JS z app/static/js i budowanie app/static/tailwind.css (npm run build:css). Pozostale pliki JS ida do przegladarki wprost.",
   "scripts": {
     "test": "vitest run",
-    "build:css": "tailwindcss -i app/static/src/tailwind.css -o app/static/tailwind.css --minify"
+    "build:css": "tailwindcss -i app/static/src/tailwind.css -o app/static/tailwind.css --minify",
+    "zmierz-paragony": "node narzedzia/zmierz-paragony.mjs"
   },
   "devDependencies": {
     "jsdom": "^25.0.1",

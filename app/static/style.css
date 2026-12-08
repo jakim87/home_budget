@@ -256,6 +256,12 @@ html.android #tx-sheet-dodaj { padding: 0.45rem 1.25rem; border-radius: 999px; b
 /* Zakładka = kategoria z pamięci pozycji (jak kategoria domyślna kontrahenta). */
 .paragon-zakladka { width: 0.5rem; height: 0.7rem; background: #a87b2d; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
 .paragon-probka { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border: 1px solid rgba(32, 31, 29, 0.16); border-radius: 0.75rem; background: #fff; font-size: 0.8rem; color: #444141; }
+#paragon-oznacz-etykiety { grid-template-columns: repeat(4, 1fr); }
+.paragon-oznacz-plotno { width: 100%; height: auto; touch-action: none; cursor: crosshair; border: 1px solid rgba(32, 31, 29, 0.12); border-radius: 0.5rem; }
+.paragon-oznacz-lista { display: flex; flex-direction: column; gap: 0.35rem; }
+.paragon-oznacz-lista li { display: flex; align-items: center; gap: 0.4rem; }
+.paragon-oznacz-lista input { flex: 1; min-width: 0; padding: 0.3rem 0.5rem; border: 1px solid rgba(32, 31, 29, 0.2); border-radius: 0.4rem; font-size: 16px; }
+.paragon-oznacz-etykieta { flex: none; padding: 0.15rem 0.45rem; border-radius: 0.4rem; color: #fff; font-weight: 600; white-space: nowrap; }
 .paragon-probka img { max-height: 22rem; object-fit: contain; border: 1px solid rgba(32, 31, 29, 0.12); border-radius: 0.5rem; background: #f1f0ee; }
 .paragon-pusto { color: #64748b; }
 .paragon-suma { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem; color: #605d5d; font-variant-numeric: tabular-nums; }
